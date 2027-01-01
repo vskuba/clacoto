@@ -820,8 +820,8 @@ def test_package_checkout_prefers_matching_hash_then_longer_history(tmp_path, mo
     _fake_paths({'pick_tool.tool': installed_file}, monkeypatch)
     store = {'pick_tool.tool': {'origin': 'extension'}}
     tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
-    assert store['pick_tool.tool']['changed']['kind'] == 'improved' \
-        and store['pick_tool.tool']['changed']['at'] == int(NOW - 2 * 86400)
+    assert store['pick_tool.tool']['changed']['kind'] == 'new' \
+        and store['pick_tool.tool']['changed']['at'] == int(NOW - 6 * 86400)
     longer = tmp_path / 'longer'
     (longer / 'src' / 'pick_tool').mkdir(parents=True)
     _write_pyproject(longer, 'pick-tool')
@@ -934,14 +934,14 @@ def test_installed_layout_finds_core_universal_and_plugin_from_full_checkouts(tm
     assert universal_meta['added'] == int(NOW - 5 * 86400)
     assert sorted(universal_meta['commits']) == [int(NOW - 5 * 86400), int(NOW - 2 * 86400)]
     assert universal_meta['last'] == int(NOW - 2 * 86400) and universal_meta['cids']
-    assert universal_meta['changed']['kind'] == 'improved' \
-        and universal_meta['changed']['at'] == int(NOW - 2 * 86400)
+    assert universal_meta['changed']['kind'] == 'new' \
+        and universal_meta['changed']['at'] == int(NOW - 5 * 86400)
     assert plugin_meta['git'] is True and plugin_meta['repo'] == market.name
     assert plugin_meta['added'] == int(NOW - 4 * 86400)
     assert sorted(plugin_meta['commits']) == [int(NOW - 4 * 86400), int(NOW - 2 * 86400)]
     assert plugin_meta['last'] == int(NOW - 2 * 86400) and plugin_meta['cids']
-    assert plugin_meta['changed']['kind'] == 'improved' \
-        and plugin_meta['changed']['at'] == int(NOW - 2 * 86400)
+    assert plugin_meta['changed']['kind'] == 'new' \
+        and plugin_meta['changed']['at'] == int(NOW - 4 * 86400)
 
 
 def test_roster_only_installed_copy_needs_its_own_git_to_join_the_list(tmp_path, monkeypatch):
@@ -954,7 +954,7 @@ def test_roster_only_installed_copy_needs_its_own_git_to_join_the_list(tmp_path,
     _write_pyproject(core, 'clacoto')
     subprocess.run(['git', 'init', '-q'], cwd=str(core), check=True)
     _commit(core, 'add unused', [('w', 'src/clacoto/tool_/unused.py',
-                                  'def a():\n    pass\n')], NOW - 2 * 86400)
+                                  'def a():\n    pass\n')], NOW - 9 * 86400)
     market = root / 'addon-repo'
     market.mkdir()
     subprocess.run(['git', 'init', '-q'], cwd=str(market), check=True)
@@ -980,6 +980,72 @@ def test_roster_only_installed_copy_needs_its_own_git_to_join_the_list(tmp_path,
                                roster=[('clacoto.tool_.unused', installed, 'layer')],
                                ledger_path=tmp_path / 'dates.json')
     assert 'clacoto.tool_.unused' not in store
+
+
+def test_a_new_tool_is_listed_before_its_first_run_and_stays(tmp_path):
+    """An installed copy has no git: the ledger's birth lists the tool, and it stays afterwards."""
+    file = tmp_path / 'site' / 'pkg_' / 'tool_x.py'
+    file.parent.mkdir(parents=True)
+    file.write_text('def tool_x():\n    pass\n', encoding='utf-8')
+    ledger = tmp_path / 'dates.json'
+    ledger.write_text('{}', encoding='utf-8')
+    roster = [('pkg_.tool_x', file, 'layer')]
+    for now in (NOW, NOW + 30 * 86400):
+        store = {}
+        tool_stats_changes_collect(store, SINCE, now, roster=roster, ledger_path=ledger)
+        row = store['pkg_.tool_x']
+        assert row['never_run'] is True and row['origin'] == 'layer'
+        assert (row['changed']['kind'], row['changed']['at']) == ('new', int(NOW))
+
+
+def test_an_inner_module_of_the_core_is_not_listed_before_it_runs(tmp_path):
+    """The parts of the core are not tools: a new one gets no row until the journal sees it run."""
+    import clacoto.tool_.tool_stats_changes as changes_mod
+    from pathlib import Path
+    ledger = tmp_path / 'dates.json'
+    ledger.write_text(json.dumps({'tool_.tool_stats_changes': {
+        'hash': 'x', 'born': int(NOW), 'changed': None, 'notes': [], 'rule': 5}}), encoding='utf-8')
+    rows = changes_mod._changes_ledger_read(ledger)
+    file = Path(changes_mod.__file__)
+    assert changes_mod._changes_mark_listed(rows, [('tool_.tool_stats_changes', file, 'layer')],
+                                            int(NOW)) is False
+    assert 'listed' not in rows['tool_.tool_stats_changes']
+
+
+def test_a_folder_met_for_the_first_time_gives_no_new_tools(tmp_path):
+    """Many unknown tools at once are an update of the ledger; one more later is a new tool."""
+    folder = tmp_path / 'site' / 'pkg_'
+    folder.mkdir(parents=True)
+    ledger = tmp_path / 'dates.json'
+    ledger.write_text('{}', encoding='utf-8')
+    roster = []
+    for number in range(12):
+        file = folder / f'tool_{number}.py'
+        file.write_text(f'def tool_{number}():\n    return {number}\n', encoding='utf-8')
+        roster.append((f'pkg_.tool_{number}', file, 'layer'))
+    store = {}
+    tool_stats_changes_collect(store, SINCE, NOW, roster=roster[:11], ledger_path=ledger)
+    assert store == {}
+    tool_stats_changes_collect(store, SINCE, NOW, roster=roster, ledger_path=ledger)
+    assert list(store) == ['pkg_.tool_11']
+
+
+def test_a_tool_is_new_for_seven_days_whatever_changed(tmp_path, monkeypatch):
+    """A change on the third day keeps `new`; after the seven days it reads `improved`."""
+    repo = _repo(tmp_path)
+    _commit(repo, 'born', [('w', 'src/pkg/one.py', 'def one():\n    pass\n')], NOW - 5 * 86400)
+    _commit(repo, 'better', [('w', 'src/pkg/one.py', 'def one():\n    return 1\n')],
+            NOW - 2 * 86400)
+    _fake_paths({'pkg.one': repo / 'src/pkg/one.py'}, monkeypatch)
+    seen = {}
+    for days in (0, 1, 2):
+        store = {'pkg.one': {'origin': 'layer'}}
+        tool_stats_changes_collect(store, SINCE, NOW + days * 86400,
+                                   ledger_path=tmp_path / 'dates.json')
+        changed = store['pkg.one']['changed']
+        seen[days] = (changed['kind'], changed['at'], [n['subject'] for n in changed['notes']])
+    assert seen[0] == seen[1] == ('new', int(NOW - 5 * 86400), ['better', 'born'])
+    assert seen[2] == ('improved', int(NOW - 2 * 86400), ['better'])
 
 
 def test_shallow_clone_installed_copy_uses_the_matching_full_checkout(tmp_path, monkeypatch):
@@ -1145,8 +1211,8 @@ def test_universal_setting_children_are_candidate_roots(tmp_path, monkeypatch):
     assert meta['added'] == int(NOW - 3 * 86400)
     assert sorted(meta['commits']) == [int(NOW - 3 * 86400), int(NOW - 1 * 86400)]
     assert meta['last'] == int(NOW - 1 * 86400)
-    assert meta['changed']['kind'] == 'improved' \
-        and meta['changed']['at'] == int(NOW - 1 * 86400)
+    assert meta['changed']['kind'] == 'new' \
+        and meta['changed']['at'] == int(NOW - 3 * 86400)
 
 
 def test_notes_name_the_code_changes_newest_first(tmp_path, monkeypatch):

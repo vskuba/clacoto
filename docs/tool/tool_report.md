@@ -118,7 +118,9 @@ the window; absent from a shallow repository, whose boundary is not a birth), `c
 clone) takes those fields and `repo` from the matched full checkout the lifetime dates come from;
 one cached log pass per repository answers every tool of that repository. The lifetime record is
 `changed: {kind, at, notes}` in each tool's item meta, where
-`kind` is `new` when `changed` is absent or not later than `born + 1 day`, else `improved`, and
+`kind` is `new` for the seven calendar days after the birth and later when `changed` is absent or not
+later than `born + 1 day`, else `improved`. A universal or plugin tool met as new
+is listed even before its first run and stays listed (a module of the core joins by running), and
 `at` is `born` of a new tool and `changed` of an improved one. `notes` are up to five commits behind
 the dates, newest first — `{at, commit, subject, body}`; the last one of a `new` tool is always its
 creating commit, marked `created: true` (without a checkout that holds the history — its date
@@ -196,7 +198,7 @@ copy, up to `TOOL_STATS_REFRESH_WAIT_S` (600 s), and then fails with a plain
 |------|-------|-------|
 | Stable HTML | `~/.cache/clacoto/report/stats.html` | the machine-wide page the default `cct stats` answers from; `tool_stats_report_path()` returns this path for extensions |
 | Stable model | `~/.cache/clacoto/report/stats.json` | `{version, meta, days, sections}`; its mtime is the freshness stamp (1 h TTL); `about.html` is copied beside it when the layer ships the page |
-| Tool dates ledger | `~/.cache/clacoto/stats-tool-dates.json` | `{address: {hash, born, changed, notes}}`, with optional `looked`/`core` on a null row, overridden by `TOOL_STATS_CHANGES_LEDGER`; written atomically at mode 0600 under a side-file lock |
+| Tool dates ledger | `~/.cache/clacoto/stats-tool-dates.json` | `{address: {hash, born, changed, notes}}`, with `listed` once it was met as new and optional `looked`/`core` on a null row, overridden by `TOOL_STATS_CHANGES_LEDGER`; written atomically at mode 0600 under a side-file lock |
 | HTML copy | `stats-<YYYYMMDD-HHMM>.html` in the reports dir, `--html FILE`, `--out` | a self-contained app shell: inline CSS/JS/SVG, the model embedded as JSON, a left grouped menu with `#section` hash routing, a top bar with interval switcher, compare toggle and project filter, light/dark tokens plus a manual theme toggle, print rules that show every section; no external libraries or CDN |
 | Markdown | the hook's stderr | the legacy `tool_stats_report` (header `# Tools — <project> — over N d.`) |
 | PDF | `--pdf FILE`, a hook's `pdf` | `pdf_.pdf_.pdf_print_html` (a lazy import); the page's print rules show all sections; Chrome is needed |
@@ -278,9 +280,9 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8447632d
+page          75c8ef67
 tool_stable_test_clock 48b296a7
 tool_stats    154cd643
-tool_stats_changes 45573afa
+tool_stats_changes 06e88e66
 tool_stats_tokens 02af7c97
 -->

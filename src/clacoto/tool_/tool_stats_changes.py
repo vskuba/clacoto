@@ -53,8 +53,9 @@ The lifetime record (`changed`):
   survives the rename through history. History is read at most 60 versions deep with one git log
   pass per repository plus a batched blob reader.
 * Item meta gains `changed: {kind: 'new' | 'improved', at: <epoch>, notes: [...]}` (absent when
-  nothing is known): `new` when `changed` is absent or not later than `born + 1 day`, else
-  `improved`; `at` is `born` of a new tool and `changed` of an improved one. Each note is `{at, commit, subject, body}` for one
+  nothing is known): `new` for the seven calendar days after the birth whatever changed since, and
+  later when `changed` is absent or not later than `born + 1 day`, else `improved`; `at` is `born`
+  of a new tool and `changed` of an improved one. Each note is `{at, commit, subject, body}` for one
   code-change commit (the first nine characters of its hash, the first line and the rest of the
   message, trailers dropped), newest first, at most five; the last one of a `new`
   tool is always its creating commit, marked `created`; without history a note is its date alone.
@@ -65,13 +66,17 @@ for the tracked set. An installed copy without usable git (site-packages, a plug
 clone) takes those fields, and `repo`, from the matched full checkout — the same place its lifetime
 dates come from. A shallow repository never contributes `added`: its boundary commit is not a
 birth. The roster half still adds a never-run tool touched inside the window with `never_run` and
-its origin; the ledger records its dates on every run whether or not it ran.
+its origin; the ledger records its dates on every run whether or not it ran. A tool met inside its
+first seven days is marked `listed` in the ledger and keeps a `never_run` row from then on, wherever
+its copy is installed. The core's own modules join only by running: its inner parts are not tools.
+A folder met for the first time (most of it unknown at once) gives no births without history.
 
 Nothing else is written: reads are read-only, the per-repo window answer is cached in-process by
 (repo, HEAD, window), and later runs only fingerprint files. The NEW/UPDATED verdict itself stays
 per-interval on the page, so the model ships dates, not verdicts.
 """
 import ast
+import datetime
 import fcntl
 import hashlib
 import json
@@ -100,6 +105,8 @@ TOOL_STATS_CHANGES_HISTORY_VERSIONS = 60
 TOOL_STATS_CHANGES_NOTES = 5
 # A change within one day of birth still reads as `new` (the tool was being born, not matured).
 TOOL_STATS_CHANGES_NEW_DAY = 86400
+# A tool reads as `new` for this many calendar days, today included, whatever changed in it since.
+TOOL_STATS_CHANGES_NEW_DAYS = 7
 # A row with both dates null is retried at most this often, so history found later can fill it.
 TOOL_STATS_CHANGES_NULL_RETRY = 86400
 # The fingerprint rule of a ledger row; a row written under an older rule is recomputed once.
@@ -145,6 +152,7 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
     cwds = cwds or {}
     now = int(float(until))
     ctx = _changes_context()
+    ctx['now'] = now
     roster_entries = []
     for key, file, side in (roster or []):
         path = Path(str(file))
@@ -179,6 +187,7 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
         except OSError:
             resolved.pop(key, None)
     changed_meta: dict = {}
+    listed: set = set()
     active_keys = set(meta_map) | {key for key, _path, _side in roster_entries}
     target = tool_stats_changes_ledger_path(ledger_path)
     lock_path = target.with_name(target.name + '.lock')
@@ -195,16 +204,20 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
                 first_run = not target.exists()
                 ledger = _changes_ledger_read(target)
                 dirty = _changes_ledger_update(
-                    ledger, resolved, hashes, active_keys, first_run, now, ctx)
-                if dirty:
-                    _changes_ledger_write(target, ledger)
+                    ledger, resolved, hashes, active_keys, first_run, now, ctx,
+                    _changes_first_met(ledger, roster_entries))
                 for key, row in ledger.items():
                     if key not in resolved:
                         continue
                     meta = _changes_changed_meta(row.get('born'), row.get('changed'),
-                                                 row.get('notes'))
+                                                 row.get('notes'), now)
                     if meta is not None:
                         changed_meta[key] = meta
+                if _changes_mark_listed(ledger, roster_entries, now):
+                    dirty = True
+                listed = {key for key, row in ledger.items() if row.get('listed')}
+                if dirty:
+                    _changes_ledger_write(target, ledger)
             finally:
                 fcntl.flock(lock_handle, fcntl.LOCK_UN)
     for key, meta in changed_meta.items():
@@ -212,25 +225,76 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
             meta_map[key]['changed'] = meta
     _changes_fill_window(meta_map, window_resolved, since, until, roster_entries, changed_meta,
                          ctx, hashes)
+    # A tool that was listed as new keeps its row without a single run (owner 01.01): an installed
+    # copy has no git of its own, so the pass above names only the tools of a checkout.
+    late = {key: {'origin': side, 'never_run': True, 'git': False, 'changed': changed_meta[key]}
+            for key, _path, side in roster_entries
+            if key in listed and key in changed_meta and key not in meta_map}
+    if late:
+        _changes_fill_window(late, window_resolved, since, until, [], changed_meta, ctx, hashes)
+        meta_map.update(late)
+
+
+def _changes_is_new(born, now) -> bool:
+    """Whether a tool born at this moment is still inside its first seven calendar days."""
+    if born is None:
+        return False
+    age = datetime.date.fromtimestamp(now) - datetime.date.fromtimestamp(born)
+    return age.days < TOOL_STATS_CHANGES_NEW_DAYS
+
+
+def _changes_mark_listed(ledger: dict, roster_entries: list, now: int) -> bool:
+    """Remember the known tools that are new now: they stay listed later. True when a row changed.
+
+    The core's own modules are left out: its inner parts are not tools, they join by running.
+    """
+    core = Path(__file__).resolve().parents[1]
+    marked = False
+    for key, path, _side in roster_entries:
+        if core in path.resolve().parents:
+            continue
+        row = ledger.get(key)
+        if row and not row.get('listed') and _changes_is_new(row.get('born'), now):
+            row['listed'] = marked = True
+    return marked
+
+
+def _changes_first_met(ledger: dict, roster_entries: list) -> set:
+    """The unknown tools of a folder the ledger meets for the first time.
+
+    Most of such a folder is unknown at once, so its tools are not new: the ledger only never
+    looked there. Without history their dates stay unknown, as in the first run of the ledger.
+    """
+    floors: dict = {}
+    for key, path, _side in roster_entries:
+        floors.setdefault(str(path.parents[key.count('.')]), []).append(key)
+    out: set = set()
+    for keys in floors.values():
+        unknown = [key for key in keys if key not in ledger]
+        if len(unknown) > TOOL_STATS_CHANGES_MASS_TOOLS and 2 * len(unknown) > len(keys):
+            out.update(unknown)
+    return out
 
 
 def _changes_context() -> dict:
     """Per-collection caches: shallow answers, checkout roots, pyproject names, history logs."""
-    return {'shallow': {}, 'checkouts': None, 'pyprojects': {}, 'history': {}, 'sources': {}}
+    return {'now': 0, 'shallow': {}, 'checkouts': None, 'pyprojects': {}, 'history': {},
+            'sources': {}}
 
 
-def _changes_changed_meta(born, changed, notes=None):
+def _changes_changed_meta(born, changed, notes=None, now=None):
     """`changed: {kind, at, notes}` from the ledger dates, or None when neither is known.
 
     `notes` are the code-change commits behind the dates (newest first, at most five); a row
     without history carries `[]` and nothing else changes. A `new` tool is dated by its birth, and
-    the note of its creating commit says `created`.
+    the note of its creating commit says `created`. Inside its first seven days a tool is `new`
+    whatever changed in it; later a change that came after its first day makes it `improved`.
     """
     born = _changes_epoch(born)
     changed = _changes_epoch(changed)
     if born is None and changed is None:
         return None
-    if changed is None:
+    if changed is None or (now is not None and _changes_is_new(born, now)):
         kind = 'new'
     elif born is not None and changed <= born + TOOL_STATS_CHANGES_NEW_DAY:
         kind = 'new'
@@ -238,6 +302,8 @@ def _changes_changed_meta(born, changed, notes=None):
         kind = 'improved'
     at = born if kind == 'new' or changed is None else changed
     rows = _changes_notes_normalized(notes)
+    if kind == 'improved':
+        rows = [row for row in rows if row['at'] != born]
     if kind == 'new':
         rows = [{**row, 'created': True} if row['at'] == born else row for row in rows]
         if born is not None and not any(row.get('created') for row in rows):
@@ -305,6 +371,8 @@ def _changes_ledger_read(target: Path) -> dict:
         core = row.get('core')
         if isinstance(core, str) and core:
             normalized['core'] = core
+        if row.get('listed') is True:
+            normalized['listed'] = True
         out[key] = normalized
     return out
 
@@ -339,7 +407,8 @@ def _changes_ledger_write(target: Path, ledger: dict) -> None:
 
 
 def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_keys: set,
-                           first_run: bool, now: int, ctx: dict) -> bool:
+                           first_run: bool, now: int, ctx: dict,
+                           first_met: set = frozenset()) -> bool:
     """Bring every resolved tool's ledger row up to date; True when the file must be rewritten."""
     dirty = False
     need: dict = {}
@@ -394,7 +463,7 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
             if kind == 'new':
                 born = dates.get('born')
                 changed = dates.get('changed')
-                if not first_run and born is None:
+                if not first_run and key not in first_met and born is None:
                     born = now
                 decision = {'hash': digest, 'born': born, 'changed': changed,
                             'notes': dates.get('notes', []),
@@ -415,7 +484,8 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                     changed = dates.get('changed')
                     notes = dates.get('notes', [])
                     is_new = changed is None or (born is not None
-                                                 and changed <= born + TOOL_STATS_CHANGES_NEW_DAY)
+                                                 and changed <= born + TOOL_STATS_CHANGES_NEW_DAY) \
+                        or _changes_is_new(born, ctx['now'])
                     if not is_new:
                         birth_commit = str(dates.get('birth_commit') or '')[:9]
                         if birth_commit:
@@ -480,6 +550,8 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
         core = row.get('core')
         if core and new_row['born'] is None and new_row['changed'] is None:
             new_row['core'] = str(core)
+        if (ledger.get(key) or {}).get('listed'):
+            new_row['listed'] = True
         if ledger.get(key) != new_row:
             ledger[key] = new_row
             dirty = True
@@ -1295,7 +1367,8 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
 
     def kind_new(born, changed):
         return changed is None or (born is not None
-                                   and changed <= born + TOOL_STATS_CHANGES_NEW_DAY)
+                                   and changed <= born + TOOL_STATS_CHANGES_NEW_DAY) \
+                        or _changes_is_new(born, ctx['now'])
 
     for rel, rows in file_rows.items():
         diffs = kept(transitions[(rel, False)])
@@ -1570,9 +1643,8 @@ def _changes_fill_window(meta_map: dict, resolved: dict, since: float, until: fl
             add_target(key, found, hashes.get(key, ''))
     for key, file, side in roster_entries:
         if key not in meta_map:
-            # A roster-only row joins the list only on its own git (or a marketplace-clone
-            # mapping): a matched full checkout supplies window fields to run rows, but a
-            # date never adds a row on its own.
+            # Here a roster-only row joins the list only on its own git (or a marketplace-clone
+            # mapping); a tool listed as new joins later, by its ledger row.
             add_target(key, Path(str(file)), hashes.get(key, ''), side,
                        allow_full_checkout=False)
 

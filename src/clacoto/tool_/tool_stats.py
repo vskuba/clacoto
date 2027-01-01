@@ -2327,7 +2327,8 @@ def _tool_stats_roster_files(catalog: list) -> list:
 
     Search: tool roster files from catalogs, born changed never-run tools list.
 
-    The layer's catalog (the one this model was given) answers as 'layer'; the installed
+    The layer's catalog (the one this model was given) and the installed universal tools answer
+    as 'layer'; the installed
     extensions' floors — the same discovery the origin resolver uses — answer as 'extension'.
     A record folds to the SAME key space the journal writes (`clacoto.` stripped); `*_test.py`,
     package inits and core hooks are not roster tools. Failure-soft: a floor whose catalog will
@@ -2349,6 +2350,12 @@ def _tool_stats_roster_files(catalog: list) -> list:
             out.append((key, os.path.join(base, where), side))
 
     _rows(str(TOOL_CATALOG_ROOT), 'layer', catalog)
+    try:
+        from clacoto.tool_.tool_find_roots import tool_find_roots_tools_layer  # noqa: PLC0415
+        for tools_root in tool_find_roots_tools_layer()[0]:
+            _rows(str(tools_root), 'layer', tool_catalog(tools_root))
+    except Exception:  # noqa: BLE001 — without the universal tools the floor adds no rows
+        pass
     try:
         from clacoto.tool_.tool_find_roots import tool_find_roots_extension_rows  # noqa: PLC0415
         for ext_root, _name in tool_find_roots_extension_rows():
