@@ -2326,10 +2326,16 @@ def _tool_stats_project_tools() -> dict | None:
     """
     names = {}
     for row in _tool_stats_project_roots():
+        tools = Path(row['root'], '.clacoto', 'tools')
         try:
             names.update((tool_usage_name_key(tool_catalog_module_name(str(one['where']))), row['root'])
-                         for one in tool_catalog(os.path.join(row['root'], '.clacoto', 'tools')) or []
-                         if one.get('where'))
+                         for one in tool_catalog(str(tools)) or [] if one.get('where'))
+            # A thin wrapper runs by itself and declares no public function: the catalog is silent of it.
+            for path in tools.glob('*_/**/*.py'):
+                name = '.'.join(path.relative_to(tools).with_suffix('').parts)
+                if name not in names and not path.stem.startswith('_') and not path.stem.endswith('_test') \
+                        and '__main__' in path.read_text(encoding='utf-8', errors='replace'):
+                    names[name] = row['root']
         except Exception:  # noqa: BLE001 — one unreadable project must not drop the report
             pass
     return names or None

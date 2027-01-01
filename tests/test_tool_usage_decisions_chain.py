@@ -80,6 +80,20 @@ def test_a_run_of_a_removed_tool_does_not_split_the_chain(monkeypatch):
     assert row['tools'] == CHAIN and row['id'] == tool_recipe_candidates_id(CHAIN)
 
 
+def test_a_wrapper_without_public_functions_is_a_tool_of_its_project(tmp_path, monkeypatch):
+    """A file that only starts another command is run like any tool, so its runs are counted; a helper is not one."""
+    from clacoto.tool_ import tool_stats
+
+    folder = tmp_path / '.clacoto' / 'tools' / 'mail_'
+    folder.mkdir(parents=True)
+    (folder / 'mail_env.py').write_text("def _main():\n    return 0\n\n\nif __name__ == '__main__':\n    _main()\n")
+    (folder / 'mail_parts.py').write_text('PARTS = 1\n')
+    monkeypatch.setattr(tool_stats, '_tool_stats_project_roots', lambda: [{'root': str(tmp_path)}])
+    assert tool_stats._tool_stats_project_tools() == {'mail_.mail_env': str(tmp_path)}
+    run = {'t': NOW, 'kind': 'run', 'name': 'mail_.mail_env', 'cwd': str(tmp_path)}
+    assert tool_stats.tool_stats_owned_runs([run])[0] == [run]
+
+
 def test_chain_task_names_the_chain_for_the_agent():
     """The task text names the chain of tools that ran, so the agent joins it into one command."""
     (decision,) = _chain_decisions(_report(_chain_events(5)))
