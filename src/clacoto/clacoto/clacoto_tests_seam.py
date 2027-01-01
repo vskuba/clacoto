@@ -425,6 +425,7 @@ _CLACOTO_TESTS_SEAM_LRU_CACHES = (
 _CLACOTO_TESTS_SEAM_CONTEXTVAR_CACHES = (
     ('clacoto.tool_.tool_find_memory', '_LAST_RANK'),
     ('clacoto.tool_.tool_find_memory', '_CACHE_STATUS', 'miss'),
+    ('clacoto.tool_.tool_find_roots', '_ROOTS_MEMO'),
 )
 # Singletons cached by assignment (a path or None): reset to None so the next test recomputes
 # against its own cwd instead of inheriting a dead tmp_path root.

@@ -77,6 +77,9 @@ from clacoto.tool_.tool_find import (TOOL_FIND_CYRILLIC, _ru_en_map, _stem,
                                      tool_find, tool_find_query_groups, tool_find_semantic_needed,
                                      tool_find_weak)
 from clacoto.tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
+# The command scope of the roots resolution lives in the roots leaf; entering a chain entry opens
+# it once and every nested search joins the same memo (tool_find_roots, module header).
+from clacoto.tool_.tool_find_roots import _roots_scoped
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
@@ -206,6 +209,7 @@ TOOL_FIND_STEPS_SOFT = re.compile(r',|\band\b|\bи\b', re.IGNORECASE)
 TOOL_FIND_STEPS_VARIANT = '|'       # separator of one step's wordings
 
 
+@_roots_scoped
 def tool_find_steps_split(query: str, search=None) -> list[str]:
     """Split the query into steps: "do A, then B" — two separate questions for the search.
 
@@ -275,6 +279,7 @@ def tool_find_steps_split(query: str, search=None) -> list[str]:
     return steps if len(steps) != 1 else [query.strip()]
 
 
+@_roots_scoped
 def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=None,
                     roots=None, search=None, affinity=None) -> dict:
     """Find a tool chain: one tool per step, steps coordinated by the affinity of areas.
@@ -353,6 +358,7 @@ def tool_find_steps_agent(text: str) -> tuple:
     return False, raw
 
 
+@_roots_scoped
 def tool_find_steps_from_items(items: list, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=None,
                                roots=None, search=None, affinity=None) -> dict:
     """Search explicit steps: several positional queries, agent work marked and kept in the chain.
@@ -430,6 +436,7 @@ def tool_find_steps_from_items(items: list, per_step: int = TOOL_FIND_STEPS_PER_
             'split_by': 'agent' if len(steps) > 1 else 'single'}
 
 
+@_roots_scoped
 def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = False) -> str:
     """The step-by-step output in the same text the CLI prints: steps, votes, weak places.
 

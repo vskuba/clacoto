@@ -96,7 +96,8 @@ from clacoto.tool_.tool_find_score import (TOOL_FIND_CONFIDENT_COVERAGE, TOOL_FI
 # The search roots law lives in its own leaf (it needs the catalog, not the hub). The hub
 # re-exports every name, so `_roots`/`_scan`/`_tag`/`_ROOTS_SCAN` keep answering from here.
 from clacoto.tool_.tool_find_roots import (TOOL_FIND_ROOTS_ENV, TOOL_FIND_ROOTS_SCAN as _ROOTS_SCAN,
-                                   tool_find_roots as _roots, tool_find_roots_auto as _auto_roots,
+                                   _roots_scoped, tool_find_roots as _roots,
+                                   tool_find_roots_auto as _auto_roots,
                                    tool_find_roots_declaration_only as _declaration_only_root,
                                    tool_find_roots_extensions as _extension_roots,
                                    tool_find_roots_git_toplevel as _git_toplevel,
@@ -142,6 +143,7 @@ TOOL_FIND_FLOOR = re.compile(r'(?<![\w.-])(?:clacoto-tools/clacoto_tools|src/cla
 TOOL_FIND_RARE = 1.5
 
 
+@_roots_scoped
 def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
               roots=None, tests: bool = False) -> list[dict]:
     """Find a tool by intent told in words.
@@ -228,6 +230,7 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     return found
 
 
+@_roots_scoped
 def tool_find_score(query: str, records, limit: int = 0, root=None,
                     roots=None, tests: bool = False) -> list[dict]:
     """Score the caller's records by the **same** lexical scorer that ranks the root inventories.
@@ -292,6 +295,7 @@ def tool_find_semantic_needed(found: list[dict], forced: bool = False) -> bool:
     return bool(forced) or len(found) < TOOL_FIND_SEMANTIC_HITS or tool_find_weak(found)
 
 
+@_roots_scoped
 def tool_find_map(root=None, roots=None, warn: bool = True) -> dict:
     """The library map — where to go when word search did not help.
 
@@ -997,6 +1001,7 @@ def _tool_find_avoid_boost(records, score, penalties) -> dict:
     return out
 
 
+@_roots_scoped
 def _tool_find_search(ns) -> None:
     """The search body of `tool_find_main`, the flag namespace already parsed — the probe
     scope, when the run is one, is set by `tool_find_main` around this call."""

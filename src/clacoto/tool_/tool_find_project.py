@@ -77,6 +77,7 @@ from clacoto.tool_.tool_find import (TOOL_FIND_CARD_TOP, TOOL_FIND_CYRILLIC, TOO
                              tool_find_card, tool_find_map, tool_find_map_text, tool_find_query_groups,
                              tool_find_score, tool_find_semantic_needed, tool_find_text, tool_find_weak)
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_FLOOR
+from clacoto.tool_.tool_find_roots import _roots_scoped
 from clacoto.tool_.tool_find_affinity import tool_find_wraps
 
 # The chain is taken from `tool_find_steps` as it is: the step cut, the wording vote and
@@ -268,6 +269,7 @@ class ToolFindProject(ABC):
         """
         return []
 
+    @_roots_scoped
     def search(self, query: str, limit=None) -> list[dict]:
         """Find with the project tool: the shared layer over its own roots, all by one weight.
 
@@ -306,6 +308,7 @@ class ToolFindProject(ABC):
 
         return probe
 
+    @_roots_scoped
     def show(self, hits: list[dict], full: bool = True, verbose: bool = False) -> str:
         """The found output as text — in the same format the `tool_find` CLI prints.
 
@@ -377,6 +380,7 @@ class ToolFindProject(ABC):
 
         return '\n\n'.join(blocks)
 
+    @_roots_scoped
     def main(self, argv=None) -> None:
         """CLI: `<entry> "intent" [--limit N] [--map] [--flat] [--all] [--json] [--verbose] [--sem] [--probe] [--note]` — the base parses the words and the flags.
 
@@ -453,6 +457,7 @@ class ToolFindProject(ABC):
             return
         self._search_print(ns)
 
+    @_roots_scoped
     def chain(self, query: str) -> dict | None:
         """The full project find chain: split + steps + wrapper swap; None if there is one step.
 
@@ -496,6 +501,7 @@ class ToolFindProject(ABC):
                   file=sys.stderr)
         return self._wrapped(result, probe)
 
+    @_roots_scoped
     def chain_items(self, items: list) -> dict:
         """The chain of explicit agent steps: no connector cut, agent work kept and not searched.
 
