@@ -28,12 +28,6 @@ NOW = tool_stable_test_clock_now()
 DAY = time.strftime('%Y-%m-%d', time.localtime(NOW))
 
 
-@pytest.fixture(autouse=True)
-def _own_answers(tmp_path, monkeypatch):
-    """Every test has its own machine-wide answers: one test's "not needed" is no fact of another."""
-    monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(tmp_path / 'answers' / 'decisions.json'))
-
-
 def test_id_is_the_steps_only_and_survives_case_and_spaces():
     """Same steps — same id; order and subcommand change it; the id does not know counts or days."""
     a = tool_recipe_candidates_id(['Deploy_.Deploy_Precheck', ' deploy_.deploy_smoke'])
@@ -167,6 +161,12 @@ def test_auto_wants_frequent_undismissed_only(tmp_path, monkeypatch):
     tool_recipe_candidates_dismiss(dead, task='gone thing', project='projA', root=str(proj))
     assert tool_recipe_candidates_forgotten(str(proj), 'gone thing') is True
     assert dead not in {row['id'] for row in tool_recipe_candidates_auto()}
+
+
+@pytest.fixture(autouse=True)
+def _own_answers(tmp_path, monkeypatch):
+    """Every test has its own machine-wide answers: one test's "not needed" is no fact of another."""
+    monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(tmp_path / 'answers' / 'decisions.json'))
 
 
 def _proj(tmp_path):

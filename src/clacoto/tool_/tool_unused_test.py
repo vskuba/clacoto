@@ -5,13 +5,14 @@ Search: unused days settings tests.
 import pytest
 
 from clacoto.settings_.settings import SETTINGS
-from clacoto.tool_.tool_unused import TOOL_UNUSED_DAYS, tool_unused_days
+from clacoto.tool_.tool_unused import (TOOL_UNUSED_DAYS, TOOL_UNUSED_DAYS_SETTINGS,
+                                      tool_unused_days)
 
 
 def test_the_declared_defaults_are_the_ones_in_use():
     """The settings page and the reader name the same four numbers."""
     declared = {one.key: one.default for one in SETTINGS if one.key.startswith('unused.')}
-    assert declared == {f'unused.{kind}_days': days for kind, days in TOOL_UNUSED_DAYS.items()}
+    assert declared == {TOOL_UNUSED_DAYS_SETTINGS[kind]: days for kind, days in TOOL_UNUSED_DAYS.items()}
     assert tool_unused_days() == TOOL_UNUSED_DAYS
 
 
