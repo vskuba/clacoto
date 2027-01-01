@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import clacoto.tool_.tool_find as find
 import clacoto.tool_.tool_find_memory as mem
 import clacoto.tool_.tool_find_journal as journal
 import clacoto.tool_.section_.tool_stats_section_rows as section_rows
@@ -29,6 +30,9 @@ def proj(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv(mem.TOOL_FIND_CACHE_DIR_ENV, str(tmp_path / 'find-cache'))
     monkeypatch.delenv(mem.TOOL_FIND_MEMORY_ENV, raising=False)
+    # The sandbox marks test runs synthetic; these tests exercise a person's search.
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    monkeypatch.delenv('TOOL_USAGE_SYNTHETIC', raising=False)
     return tmp_path
 
 
@@ -56,18 +60,49 @@ def test_trusted_record_prints_the_learned_block_first(proj):
     assert 'Do:' in body and 'Look:' in body and 'Avoid:' in body and 'Guard:' in body
 
 
-def test_stale_record_is_not_learned_and_marked_for_relearning(proj):
-    """A trusted record whose Do tool is gone: not shown as learned, marked for re-learning in local/."""
+def test_stale_record_is_forgotten_not_learned(proj):
+    """A trusted record whose Do tool is gone: not shown, and forgotten with its local state."""
     query = 'find a tool by intent in words'
     intent = outcome_intent_id(query)
     store.outcome_store_trusted_save(proj, intent, _record(do='cct tool_.no_such_module_xyz "<query>"'))
     read = mem.tool_find_memory_read(query)
     assert read['memory'] != 'trusted'
-    assert read['gone'] == ['tool_.no_such_module_xyz'] and read['relearn'] is True
+    assert read['gone'] == ['tool_.no_such_module_xyz']
     assert not any(line.startswith(('from memory:', 'solved by hand before:'))
                    for line in mem.tool_find_memory_lines(read))
-    state = store.outcome_store_local_load(proj, intent)
-    assert state and state.get('relearn') is True
+    assert store.outcome_store_trusted_one(proj, intent) is None
+    assert store.outcome_store_local_load(proj, intent) is None
+
+
+def test_stale_record_is_kept_by_an_explicit_root_search(proj, monkeypatch):
+    """`cct find --root DIR` is an inspection: a gone record is reported but never forgotten."""
+    _m4_env(proj, monkeypatch)
+    monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(proj / 'recipes.jsonl'))
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(proj / 'events.jsonl'))
+    query = 'render a widget by name'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record(
+        do='cct tool_.no_such_module_xyz "<query>"', queries=[query]))
+    find.tool_find_main([query, '--root', str(proj / 'src'), '--flat'])
+    assert store.outcome_store_trusted_one(proj, intent) is not None
+    assert store.outcome_store_local_load(proj, intent) is None
+
+
+def test_stale_record_is_kept_by_a_probe_and_a_bench(proj, monkeypatch):
+    """A probe search and a bench are not a person's search: neither forgets a gone record."""
+    from clacoto.tool_.tool_usage import tool_usage_scope_probe, tool_usage_synthetic_scope
+    query = 'render a widget by name'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record(
+        do='cct tool_.no_such_module_xyz "<query>"', queries=[query]))
+    with tool_usage_scope_probe():
+        read = mem.tool_find_memory_read(query)
+    assert read['gone'] == ['tool_.no_such_module_xyz']
+    assert store.outcome_store_trusted_one(proj, intent) is not None
+    with tool_usage_synthetic_scope():
+        read = mem.tool_find_memory_read(query)
+    assert read['gone'] == ['tool_.no_such_module_xyz']
+    assert store.outcome_store_trusted_one(proj, intent) is not None
 
 
 def test_draft_only_prints_one_unconfirmed_line(proj):

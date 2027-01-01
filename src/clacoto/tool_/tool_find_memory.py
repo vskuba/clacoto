@@ -17,9 +17,11 @@ fresh. No `.clacoto/` at the project root — nothing changes (the design's no-o
 
 Staleness (design §2, P3): a trusted record whose Do tool no longer exists in the catalog is
 not shown as learned — `outcome_stale_tools` names the gone modules (a LOOK on read, unlike the
-write-side STOP), and the intent is marked for re-learning in `local/`. The inventory fingerprint
-changing since learning does not suppress the learned block; but when a NEW or CHANGED tool ranks
-confident above the learned one, it is announced first with "new since last time".
+write-side STOP), and a normal search forgets the stale record at once (local state and pool
+mirror included). A record whose Do has no module (own code or shell) is never stale. The
+inventory fingerprint changing since learning does not suppress the learned block; but when a
+NEW or CHANGED tool ranks confident above the learned one, it is announced first with "new
+since last time".
 
 The result cache lives in `<project>/.clacoto/memory/local/find-cache/`, keyed by the normalized
 query + the project root + the inventory fingerprint (a per-root content hash of the `tool_catalog`'s
@@ -75,6 +77,7 @@ reads come from its own intent or from wording variants. Each answer counts one 
 `local/` state (`_mark_read`) — the counters are machine-local, so the committed pattern stays free of
 them. `tool_stats` reads the store and ships the rows; the dashboard's page edits and forgets them.
 """
+import contextlib
 import contextvars
 import functools
 import hashlib
@@ -125,6 +128,19 @@ _CACHE_STATUS = contextvars.ContextVar('tool_find_memory_cache_status', default=
 # as one list, in the corpus order. `tool_find` returns the tools alone; the memory read side decides
 # what to show from this list. A ContextVar keeps parallel chains from crossing wires.
 _LAST_RANK = contextvars.ContextVar('tool_find_memory_last_rank', default=None)
+# A search with explicit `--root` roots is an inspection, not a project search: it never forgets
+# a record. The CLI sets this around its search; the default lets a normal read forget.
+_FORGET_GONE = contextvars.ContextVar('tool_find_memory_forget_gone', default=True)
+
+
+@contextlib.contextmanager
+def tool_find_memory_forget_gone_scope(allowed: bool = True):
+    """Allow or forbid forgetting gone records inside one search (explicit `--root` forbids)."""
+    token = _FORGET_GONE.set(bool(allowed))
+    try:
+        yield
+    finally:
+        _FORGET_GONE.reset(token)
 
 # The inventory fingerprint's slice: the catalog fields the ranking reads. The scorer indexes
 # `name`, `summary` (the docstring's first line) and `search` (the «Search: …» line) heavily and
@@ -470,8 +486,8 @@ def tool_find_memory_read(query, bases=None) -> dict:
 
     Two levels, one store. L1: the query is normalized to the intent id M1 uses
     (`outcome_intent_id`); a trusted record whose Do tools all still exist → `memory: 'trusted'`
-    with the record; a gone Do tool demotes it (marked for re-learning in `local/`, `gone` names
-    the modules) and falls through. A redundant record (M5: marked once its tool ranks confident
+    with the record; a gone Do tool forgets the record (`gone` names the modules) and the
+    search falls through to the fresh ranking. A redundant record (M5: marked once its tool ranks confident
     for the queries by itself) also falls through — `redundant: True`, the fresh ranking speaks,
     the learned block is not shown first. L2 (search memory M4): no exact record answers, but a learned
     entry of another intent ranked in the last merged search → `memory: 'similar'` with
@@ -508,8 +524,13 @@ def tool_find_memory_read(query, bases=None) -> dict:
     if trusted:
         gone = outcome_stale_tools(trusted, roots)
         if gone:
-            out['gone'], out['relearn'] = gone, True
-            _mark_relearn(root, intent)            # demoted: not shown as learned, re-learn it
+            out['gone'] = gone
+            if _FORGET_GONE.get():
+                try:
+                    from clacoto.tool_.tool_usage_memory import tool_usage_memory_forget_gone
+                    tool_usage_memory_forget_gone(root)
+                except Exception:              # noqa: BLE001 — memory cleanup never breaks a search
+                    pass
         elif tool_find_memory_redundant(root, intent):
             out['redundant'] = True                # M5: its tool ranks confident alone — the record
             # fades: not shown first, falls through to the draft / similar / fresh ranking below

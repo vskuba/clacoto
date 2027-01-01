@@ -29,6 +29,9 @@ def only_temp_roots(monkeypatch):
                         lambda root='': [])
     monkeypatch.setattr('clacoto.tool_.tool_stats_memory._tool_stats_memory_project_roots',
                         lambda root='': [])
+    # The sandbox marks test runs synthetic; these tests exercise a person's report refresh.
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    monkeypatch.delenv('TOOL_USAGE_SYNTHETIC', raising=False)
 
 
 def test_no_store_anywhere_is_no_rows(tmp_path, only_temp_roots):
@@ -140,6 +143,32 @@ def test_wordings_are_reduced_when_queries_are_hidden(tmp_path, only_temp_roots)
     assert row['outcome'] == 'Use notify_send'                      # the phrase is the record, kept
     assert row['queries'] and all(len(q.split()) <= 3 for q in row['queries'])
     assert all(q != query for q in row['queries'])                   # the wording itself is not shown
+
+
+def test_machine_wide_refresh_forgets_gone_records_before_rows(tmp_path, only_temp_roots,
+                                                               monkeypatch):
+    """The refresh path (record_coverage) forgets a gone Do-tool record before collecting rows."""
+    notes = []
+    monkeypatch.setattr('clacoto.event_.event_note.event_note',
+                        lambda *a, **k: notes.append((a, k)) or {'ok': True, 'error': ''})
+    proj = tmp_path / 'gone'
+    intent = _seed(proj, 'send a notification', outcome='Use notify_send',
+                   do='cct tool_.notify.notify_send')
+    items = {'memory': {}}
+    assert tool_stats_memory_collect([], str(proj), items, forget_gone=True) == 0
+    assert store.outcome_store_trusted_one(proj, intent) is None
+    assert items['memory'] == {}
+
+
+def test_filtered_read_keeps_the_store_read_only(tmp_path, only_temp_roots):
+    """The default report read lists even a record with a missing Do tool and writes nothing."""
+    proj = tmp_path / 'readonly'
+    intent = _seed(proj, 'send a notification', outcome='Use notify_send',
+                   do='clacoto.tool_.notify.notify_send')
+    items = {'memory': {}}
+    assert tool_stats_memory_collect([], str(proj), items) == 1
+    assert items['memory'][f'{proj}|{intent}']['project'] == 'readonly'
+    assert store.outcome_store_trusted_one(proj, intent) is not None
 
 
 def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):

@@ -214,4 +214,5 @@ def tool_stats_search_section_collect(run: StatsRun) -> None:
     if run.hourly:
         return
     tool_stats_memory_collect(run.events, run.root, run.items['search'],
-                              show_queries=run.show_queries)
+                              show_queries=run.show_queries,
+                              forget_gone=run.record_coverage, catalog=run.catalog)

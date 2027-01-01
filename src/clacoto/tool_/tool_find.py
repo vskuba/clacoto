@@ -400,14 +400,17 @@ def tool_find_main(argv: list[str] | None = None) -> None:
         print(text)
         sys.exit(0 if ok else 1)
 
+    from clacoto.tool_.tool_find_memory import tool_find_memory_forget_gone_scope
+    forget_gone = not bool(ns.root)
     if ns.probe:
         # The verification probe: every journal write of the run is marked synthetic at the
         # source — the query checks a tool, it is not a person's intent (no text guessing).
         from clacoto.tool_.tool_usage import tool_usage_scope_probe
-        with tool_usage_scope_probe():
+        with tool_usage_scope_probe(), tool_find_memory_forget_gone_scope(forget_gone):
             _tool_find_search(ns)
         return
-    _tool_find_search(ns)
+    with tool_find_memory_forget_gone_scope(forget_gone):
+        _tool_find_search(ns)
 
 
 def tool_find_text(found: list[dict], verbose: bool = False) -> str:

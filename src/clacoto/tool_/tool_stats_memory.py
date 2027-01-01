@@ -1,4 +1,4 @@
-"""Search memory M6: the learned outcomes the report lists, machine-wide, read-only.
+"""Search memory M6: the learned outcomes the report lists, machine-wide, read-only on a filtered read.
 
 Search: learned outcome report rows, search memory page rows, memory records machine-wide collect,
 list learned outcomes of every project
@@ -17,7 +17,10 @@ root, the development roots of this checkout AND every configured project checko
 `.clacoto/memory` store, each resolved to its MAIN checkout (a linked worktree shares its
 repository's store, `outcome_store_root`). Rows are labelled by the store's own project folder
 (a plugin checkout no longer collapses into the layer bucket). No `.clacoto/` store — the project
-contributes nothing. Nothing here writes: the page's actions do, through the facade.
+contributes nothing. A filtered report read writes nothing; the machine-wide refresh
+(`record_coverage=True`, the hourly self-refresh and `cct stats --refresh`) first forgets the
+trusted records whose Do tool is gone from the whole catalogue, then lists the rest. The page's
+Fix and Forget actions write through the facade.
 
 How often is a record read? From its machine-local state (the read side's `_mark_read`): `reads` with
 the exact/similar/draft split and the day of the last read. A committed pattern carries no counters,
@@ -75,7 +78,8 @@ def tool_stats_memory_roots(events, root='') -> list:
     return sorted(roots)
 
 
-def tool_stats_memory_collect(events, root='', items=None, show_queries: bool = True) -> int:
+def tool_stats_memory_collect(events, root='', items=None, show_queries: bool = True,
+                              forget_gone: bool = False, catalog=None) -> int:
     """Fill `items['memory']` with one row per trusted record of every project the report knows.
 
     Search: collect learned outcome rows, memory rows per project, learned outcome report item map
@@ -85,16 +89,30 @@ def tool_stats_memory_collect(events, root='', items=None, show_queries: bool = 
         root: the collection root of this report run.
         items: the section's item maps (`items['memory']` is filled in place); None — nothing written.
         show_queries: False — the stored wordings are reduced to their top words (a shareable page).
+        forget_gone: True — the machine-wide refresh forgets gone Do-tool records before rows.
+        catalog: the core catalog already scanned by the report build; None — the helper scans.
 
     Returns:
         int: how many rows the store gave (0 — no memory anywhere; the page shows its empty state).
     """
-    from clacoto.tool_.tool_usage_memory import tool_usage_memory_records  # noqa: PLC0415
+    from clacoto.tool_.tool_usage_memory import (tool_usage_memory_forget_gone,  # noqa: PLC0415
+                                                 tool_usage_memory_records)
     if items is None:
         return 0
     rows = items.setdefault('memory', {})
     total = 0
     for owner in tool_stats_memory_roots(events, root):
+        if forget_gone:
+            try:
+                core_records = catalog
+                from clacoto.tool_ import tool_find_roots as roots_mod  # noqa: PLC0415
+                from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT  # noqa: PLC0415
+                if os.path.realpath(str(roots_mod.TOOL_CATALOG_ROOT)) \
+                        != os.path.realpath(str(TOOL_CATALOG_ROOT)):
+                    core_records = None
+                tool_usage_memory_forget_gone(owner, core_records=core_records)
+            except Exception:  # noqa: BLE001 — cleanup is maintenance, never empties the report
+                pass
         try:
             found = tool_usage_memory_records(owner)
         except Exception:  # noqa: BLE001 — one unreadable store must not empty the page
