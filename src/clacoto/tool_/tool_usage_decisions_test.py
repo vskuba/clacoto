@@ -1139,19 +1139,6 @@ def test_a_joined_row_answered_through_its_members_stays_answered():
     assert [one['id'] for one in out['decisions']] == ['half']
 
 
-def _create_row(title, key='fuzzle quokka wamble'):
-    """One bare CREATE row for `_merge_signals` (the token key is unrelated to the title on purpose)."""
-    return {'id': f'dec-{title[:8]}', 'kind': TOOL_USAGE_DECISION_CREATE, 'key': key,
-            'title': title, 'query': title, 'status': 'new', 'occurrences': 1, 'sessions': 1,
-            'projects': 1, 'days': 1, 'first_t': NOW - 2 * DAY, 'last_t': NOW - DAY,
-            'first': '2026-06-20', 'last': '2026-06-21', 'minutes': 0.0, 'weight': 1.0,
-            'evidence': {}, 'nearest': [], 'suggest': {}}
-
-
-def _signal(what):
-    return {'source': 'retro', 'ts': NOW - DAY, 'session': 's9', 'project': 'alpha',
-            'kind': 'searched_not_found', 'what': what, 'note': '', 'minutes': 0.0, 'card': 'card:1'}
-
 def test_processed_days_default_seven_and_clamp_to_bounds(monkeypatch):
     """Both processed settings default to 7 and clamp into 1..90."""
     assert tool_usage_decisions_candidate_processed_days() == 7
@@ -1235,6 +1222,20 @@ def test_accepted_create_closes_done_with_machine_note_when_tool_appears(tmp_pat
     assert row['settle_note'] == f'The tool {module.split(".")[-1]} appeared'
     assert row['settled_t'] == NOW
 
+
+
+def _create_row(title, key='fuzzle quokka wamble'):
+    """One bare CREATE row for `_merge_signals` (the token key is unrelated to the title on purpose)."""
+    return {'id': f'dec-{title[:8]}', 'kind': TOOL_USAGE_DECISION_CREATE, 'key': key,
+            'title': title, 'query': title, 'status': 'new', 'occurrences': 1, 'sessions': 1,
+            'projects': 1, 'days': 1, 'first_t': NOW - 2 * DAY, 'last_t': NOW - DAY,
+            'first': '2026-06-20', 'last': '2026-06-21', 'minutes': 0.0, 'weight': 1.0,
+            'evidence': {}, 'nearest': [], 'suggest': {}}
+
+
+def _signal(what):
+    return {'source': 'retro', 'ts': NOW - DAY, 'session': 's9', 'project': 'alpha',
+            'kind': 'searched_not_found', 'what': what, 'note': '', 'minutes': 0.0, 'card': 'card:1'}
 
 def _find(t, query, project='alpha', session='s1', hits=(), best=0.0):
     return {'t': t, 'kind': 'find', 'project': project, 'session': session,
