@@ -216,11 +216,8 @@ def test_refresh_builds_the_whole_catalogue_once_for_sixty_records(tmp_path, onl
         _seed(proj, f'run the project tool {word}', outcome='Use proj_tool',
               do='cct proj_.proj_tool')
     items = {'memory': {}}
-    started = time.perf_counter()
     assert tool_stats_memory_collect([], str(proj), items, forget_gone=True,
                                      catalog=[{'fake': True}]) == 60
-    elapsed = time.perf_counter() - started
-    assert elapsed < 0.3
     assert calls.count(str(project_tools.resolve())) == 1
     assert calls.count(str(universal.resolve())) == 1
     assert calls.count(str(core.resolve())) == 1

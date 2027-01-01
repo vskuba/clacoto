@@ -434,6 +434,74 @@ def tool_usage_memory_forget_gone(root=None, core_records=None) -> list:
     return out
 
 
+def tool_usage_memory_edit(intent, outcome='', root=None) -> dict:
+    """Edit the Outcome phrase of a trusted memory record by its intent id.
+
+    Search: edit a memory record by id, change the outcome phrase, correct a learned record.
+
+    The by-id edit behind the dashboard's `/action/memory?op=edit`: replaces the record's Outcome
+    phrase with `outcome` (one imperative English line), lints the edited record (`outcome_lint`,
+    the writer's own validator) and writes it back through the store's atomic save. The Kind,
+    Do/Look steps and query match keys stay as they were — a phrase edit never rewrites the proven
+    steps. Failure-soft — a malformed id, a missing store/record, an empty phrase or a STOP lint
+    finding answers `{ok: False, message, path}` naming the reason; nothing is written then.
+
+    Args:
+        intent: the memory record id (the store's file stem).
+        outcome: the new Outcome phrase.
+        root: the project root; None — resolved by the store (the main checkout of cwd).
+
+    Returns:
+        dict: `{ok, message, path}` — `path` the written pattern file on success.
+    """
+    out = {'ok': False, 'message': '', 'path': ''}
+    intent = str(intent or '').strip().lower()
+    if not TOOL_USAGE_MEMORY_INTENT_ID.fullmatch(intent):
+        out['message'] = f'not a memory record id: {intent!r}'
+        return out
+    text = ' '.join(str(outcome or '').split())
+    if not text:
+        out['message'] = 'no new Outcome phrase'
+        return out
+    dirs = outcome_store_dirs(root)
+    if dirs is None:
+        out['message'] = 'this project has no memory store (.clacoto/)'
+        return out
+    root = dirs[0]
+    data = outcome_store_trusted_one(root, intent)
+    if data is None:
+        out['message'] = f'no memory record {intent}'
+        return out
+    record = OutcomeRecord.from_dict(data)
+    record.outcome = text
+    stops = [one for one in outcome_lint(record, root) if one['level'] == 'stop']
+    if stops:
+        out['message'] = 'the edited record does not lint: ' + '; '.join(one['what'] for one in stops[:3])
+        return out
+    if not outcome_store_trusted_save(root, intent, record):
+        out['message'] = f'the memory record {intent} could not be written'
+        return out
+    out.update(ok=True, message=f'edited memory record {intent}',
+               path=str(outcome_store_trusted_path(root, intent)))
+    return out
+
+
+def tool_usage_memory_sections() -> dict:
+    """What this tile contributes to the usage table: the memory proposal's apply step.
+
+    Search: memory apply section provider, the usage hub reads the memory tile.
+
+    The usage hub's `--apply` runs the probe check of one memory proposal, which is this tile's
+    business; the hub reads it from the table instead of importing the tile (the tile reads the
+    usage journal, so the import would close the circle). The naming rule the proposal needs
+    comes from the decisions tile the same way.
+    """
+    return {'memory': {'apply': tool_usage_memory_apply}}
+
+
+# ── private helpers ──
+
+
 def _tool_usage_memory_gone_title(record, gone) -> str:
     """The event title for one forgotten record: the need, then the gone Do module(s)."""
     need = ''
@@ -582,74 +650,6 @@ def _tool_usage_memory_checkouts(root, start=None) -> list:
         if top is not None and same_store(top):
             add(top)
     return out
-
-
-def tool_usage_memory_edit(intent, outcome='', root=None) -> dict:
-    """Edit the Outcome phrase of a trusted memory record by its intent id.
-
-    Search: edit a memory record by id, change the outcome phrase, correct a learned record.
-
-    The by-id edit behind the dashboard's `/action/memory?op=edit`: replaces the record's Outcome
-    phrase with `outcome` (one imperative English line), lints the edited record (`outcome_lint`,
-    the writer's own validator) and writes it back through the store's atomic save. The Kind,
-    Do/Look steps and query match keys stay as they were — a phrase edit never rewrites the proven
-    steps. Failure-soft — a malformed id, a missing store/record, an empty phrase or a STOP lint
-    finding answers `{ok: False, message, path}` naming the reason; nothing is written then.
-
-    Args:
-        intent: the memory record id (the store's file stem).
-        outcome: the new Outcome phrase.
-        root: the project root; None — resolved by the store (the main checkout of cwd).
-
-    Returns:
-        dict: `{ok, message, path}` — `path` the written pattern file on success.
-    """
-    out = {'ok': False, 'message': '', 'path': ''}
-    intent = str(intent or '').strip().lower()
-    if not TOOL_USAGE_MEMORY_INTENT_ID.fullmatch(intent):
-        out['message'] = f'not a memory record id: {intent!r}'
-        return out
-    text = ' '.join(str(outcome or '').split())
-    if not text:
-        out['message'] = 'no new Outcome phrase'
-        return out
-    dirs = outcome_store_dirs(root)
-    if dirs is None:
-        out['message'] = 'this project has no memory store (.clacoto/)'
-        return out
-    root = dirs[0]
-    data = outcome_store_trusted_one(root, intent)
-    if data is None:
-        out['message'] = f'no memory record {intent}'
-        return out
-    record = OutcomeRecord.from_dict(data)
-    record.outcome = text
-    stops = [one for one in outcome_lint(record, root) if one['level'] == 'stop']
-    if stops:
-        out['message'] = 'the edited record does not lint: ' + '; '.join(one['what'] for one in stops[:3])
-        return out
-    if not outcome_store_trusted_save(root, intent, record):
-        out['message'] = f'the memory record {intent} could not be written'
-        return out
-    out.update(ok=True, message=f'edited memory record {intent}',
-               path=str(outcome_store_trusted_path(root, intent)))
-    return out
-
-
-def tool_usage_memory_sections() -> dict:
-    """What this tile contributes to the usage table: the memory proposal's apply step.
-
-    Search: memory apply section provider, the usage hub reads the memory tile.
-
-    The usage hub's `--apply` runs the probe check of one memory proposal, which is this tile's
-    business; the hub reads it from the table instead of importing the tile (the tile reads the
-    usage journal, so the import would close the circle). The naming rule the proposal needs
-    comes from the decisions tile the same way.
-    """
-    return {'memory': {'apply': tool_usage_memory_apply}}
-
-
-# ── private helpers ──
 
 
 def _memory_bases():

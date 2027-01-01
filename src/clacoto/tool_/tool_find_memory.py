@@ -135,7 +135,10 @@ _FORGET_GONE = contextvars.ContextVar('tool_find_memory_forget_gone', default=Tr
 
 @contextlib.contextmanager
 def tool_find_memory_forget_gone_scope(allowed: bool = True):
-    """Allow or forbid forgetting gone records inside one search (explicit `--root` forbids)."""
+    """Allow or forbid forgetting gone records inside one search (explicit `--root` forbids).
+
+    Search: allow forgetting memory records in a scope, keep memory records during an inspection
+    """
     token = _FORGET_GONE.set(bool(allowed))
     try:
         yield
