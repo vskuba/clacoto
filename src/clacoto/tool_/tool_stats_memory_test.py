@@ -177,6 +177,55 @@ def test_filtered_read_keeps_the_store_read_only(tmp_path, only_temp_roots):
     assert store.outcome_store_trusted_one(proj, intent) is not None
 
 
+def test_refresh_builds_the_whole_catalogue_once_for_sixty_records(tmp_path, only_temp_roots,
+                                                                    monkeypatch):
+    """A 60-record store builds every root's catalogue once and stays under the refresh budget."""
+    import clacoto.tool_.tool_collections as collections
+    import clacoto.tool_.tool_find_roots as roots
+    proj = tmp_path / 'proj'
+    project_tools = proj / '.clacoto' / 'tools'
+    (project_tools / 'proj_').mkdir(parents=True)
+    (project_tools / 'proj_' / 'proj_tool.py').write_text(
+        'def proj_tool():\n    """Do project work.\n\n    Search: do project work."""\n',
+        encoding='utf-8')
+    universal = tmp_path / 'universal'
+    (universal / 'shared_').mkdir(parents=True)
+    (universal / 'shared_' / 'shared_tool.py').write_text(
+        'def shared_tool():\n    """Do shared work.\n\n    Search: do shared work."""\n',
+        encoding='utf-8')
+    core = tmp_path / 'core'
+    (core / 'core_').mkdir(parents=True)
+    (core / 'core_' / 'core_tool.py').write_text(
+        'def core_tool():\n    """Do core work.\n\n    Search: do core work."""\n',
+        encoding='utf-8')
+    monkeypatch.setattr(roots, 'TOOL_CATALOG_ROOT', core)
+    monkeypatch.setattr(roots, 'tool_find_roots_extension_rows', lambda: [])
+    monkeypatch.setattr(collections, 'tool_collections', lambda: [{
+        'name': 'clacoto-tools', 'package': 'clacoto_tools', 'version': '1', 'root': universal,
+        'tag': 'clacoto-tools 1'}])
+    calls = []
+    real_scan = roots.tool_find_roots_scan
+
+    def counting(base, package=''):
+        calls.append(str(base))
+        return real_scan(base, package=package)
+
+    monkeypatch.setattr(roots, 'tool_find_roots_scan', counting)
+    for number in range(60):
+        word = f'need{chr(97 + number // 26)}{chr(97 + number % 26)}'
+        _seed(proj, f'run the project tool {word}', outcome='Use proj_tool',
+              do='cct proj_.proj_tool')
+    items = {'memory': {}}
+    started = time.perf_counter()
+    assert tool_stats_memory_collect([], str(proj), items, forget_gone=True,
+                                     catalog=[{'fake': True}]) == 60
+    elapsed = time.perf_counter() - started
+    assert elapsed < 0.3
+    assert calls.count(str(project_tools.resolve())) == 1
+    assert calls.count(str(universal.resolve())) == 1
+    assert calls.count(str(core.resolve())) == 1
+
+
 def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):
     """The move (owner 19.12): the `memory` widget rides in the `search` section, the page is gone.
 

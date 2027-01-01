@@ -548,6 +548,23 @@ def test_forget_gone_drops_a_record_with_one_gone_of_two_do_steps(proj):
     assert store.outcome_store_trusted_one(proj, intent) is None
 
 
+def test_forget_gone_leaves_own_code_and_shell_records(proj):
+    """Hand-solved records name no Do module, so the whole-catalogue check never forgets them."""
+    own_query, shell_query = 'export the sales chart', 'run the test suite'
+    own = OutcomeRecord(outcome='Wrote an export script', kind='own-code',
+                        do=['wrote scripts/export_chart.py'], queries=[own_query])
+    shell = OutcomeRecord(outcome='Ran the test suite', kind='shell',
+                          do=['ran pytest -q'], queries=[shell_query])
+    for query, record in ((own_query, own), (shell_query, shell)):
+        store.outcome_store_trusted_save(proj, outcome_intent_id(query), record)
+        store.outcome_store_local_save(proj, outcome_intent_id(query), {'repeats': 1})
+    assert um.tool_usage_memory_forget_gone(proj) == []
+    for query in (own_query, shell_query):
+        intent = outcome_intent_id(query)
+        assert store.outcome_store_trusted_one(proj, intent) is not None
+        assert store.outcome_store_local_load(proj, intent) == {'repeats': 1}
+
+
 def test_forget_gone_refuses_when_the_core_catalogue_is_empty(proj, monkeypatch):
     """A core root with no tools is a broken environment: forget nothing."""
     query = 'fuzzle the broken core widget'

@@ -747,7 +747,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         time_cache_path=time_cache_path, modules=modules, origin=origin,
         exit_crash_codes=exit_crash_codes, journal_flag_keys=journal_flag_keys,
         recipe_show_keys=recipe_show_keys, record_coverage=record_coverage,
-        known_roots=known_roots, run_cwds=run_cwds, roster=roster, closings=closings)
+        machine_catalog=machine_catalog, known_roots=known_roots, run_cwds=run_cwds,
+        roster=roster, closings=closings)
     tool_stats_section_rows(day_run)
     # Tokens (owner 19.12): the page is gone — Clacoto is not about token accounting — but the
     # terminal `cct stats` line "Tokens in/out" stays, so the collector stays too. Its buckets ride
@@ -795,7 +796,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         time_cache_path=time_cache_path, bucket_key=tool_stats_base_hour_key, hourly=True,
         modules=modules, origin=origin, exit_crash_codes=exit_crash_codes,
         recipe_show_keys=recipe_show_keys, record_coverage=record_coverage,
-        known_roots=known_roots, run_cwds=run_cwds, roster=roster, closings=closings)
+        machine_catalog=machine_catalog, known_roots=known_roots, run_cwds=run_cwds,
+        roster=roster, closings=closings)
     tool_stats_section_rows(hour_run)
     for _name in TOOL_STATS_SECTIONS:
         _module = _tool_stats_section_module(_name)

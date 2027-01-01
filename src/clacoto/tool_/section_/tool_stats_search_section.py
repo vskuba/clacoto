@@ -215,4 +215,5 @@ def tool_stats_search_section_collect(run: StatsRun) -> None:
         return
     tool_stats_memory_collect(run.events, run.root, run.items['search'],
                               show_queries=run.show_queries,
-                              forget_gone=run.record_coverage, catalog=run.catalog)
+                              forget_gone=run.record_coverage,
+                              catalog=run.catalog if run.machine_catalog else None)

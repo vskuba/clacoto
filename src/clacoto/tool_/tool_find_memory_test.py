@@ -121,6 +121,43 @@ def test_stale_record_is_kept_by_a_probe_and_a_bench(proj, monkeypatch):
     assert store.outcome_store_trusted_one(proj, intent) is not None
 
 
+def test_hand_solved_records_are_never_stale(proj, event_notes):
+    """Own-code and shell records have no Do module: a search never forgets them."""
+    own = OutcomeRecord(outcome='Wrote an export script', kind='own-code',
+                        do=['wrote scripts/export_chart.py'], queries=['export the sales chart'])
+    shell = OutcomeRecord(outcome='Ran the test suite', kind='shell',
+                          do=['ran pytest -q'], queries=['run the test suite'])
+    store.outcome_store_trusted_save(proj, outcome_intent_id('export the sales chart'), own)
+    store.outcome_store_trusted_save(proj, outcome_intent_id('run the test suite'), shell)
+    assert mem.tool_find_memory_read('export the sales chart')['memory'] == 'trusted'
+    assert mem.tool_find_memory_read('run the test suite')['memory'] == 'trusted'
+    assert store.outcome_store_trusted_one(proj, outcome_intent_id('export the sales chart'))
+    assert store.outcome_store_trusted_one(proj, outcome_intent_id('run the test suite'))
+    assert event_notes == []
+
+
+def test_two_concurrent_searches_forget_a_gone_record_without_failing(proj, event_notes):
+    """Two searches racing on one stale record both answer and only one forgets it."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    query = 'find a tool by intent in words'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record(
+        do='cct tool_.no_such_module_xyz "<query>"'))
+    barrier = Barrier(2)
+
+    def search():
+        barrier.wait()
+        return mem.tool_find_memory_read(query)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        reads = list(pool.map(lambda _: search(), range(2)))
+    assert all(one['memory'] != 'trusted' for one in reads)
+    assert all(one['gone'] == ['tool_.no_such_module_xyz'] for one in reads)
+    assert store.outcome_store_trusted_one(proj, intent) is None
+    assert len(event_notes) == 1
+
+
 def test_old_local_relearn_key_is_ignored(proj):
     """An old local file carrying `relearn` neither hides a fresh record nor leaks into the answer."""
     query = 'find a tool by intent in words'

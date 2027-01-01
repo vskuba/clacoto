@@ -81,6 +81,7 @@ class StatsRun:
     journal_flag_keys: set = field(default_factory=set)
     recipe_show_keys: set = field(default_factory=set)
     record_coverage: bool = False
+    machine_catalog: bool = False
     known_roots: list = field(default_factory=list)
     run_cwds: dict = field(default_factory=dict)
     roster: list = field(default_factory=list)
