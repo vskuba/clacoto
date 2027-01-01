@@ -43,7 +43,7 @@ from clacoto_tools.ssh_.ssh_x import ssh_x
 def project_probe_ssh(code: str, target: str, container: str = 'uvicorn') -> str:
     """Run a piece of domain code inside the container on that host.
 
-    Search: run domain code in the container on the host, exec one-off code on production, ssh probe into the panel container, run a python probe inside a production container, python code in a prod container over ssh, run python inside the container on the remote host, execute a python snippet inside the container
+    Search: run domain code in the container on the host, exec one-off code on production, ssh probe into the panel container, run a python probe inside a container, execute a python snippet inside the container
 
     Args:
         code: the text of the program (usually an import + print); a body with `await` wraps into a

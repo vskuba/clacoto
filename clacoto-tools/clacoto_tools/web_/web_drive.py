@@ -79,7 +79,7 @@ def web_drive_eval(src, script, wait_ms=5000, storage=(), shot='',
     Execute JS on a loaded page of headless Chrome; return the value, the storage keys,
     and everything the page said into the console.
 
-    Search: run js on the page and get the value, execute script in headless chrome, storage keys and console from the page, drive a page in the browser with clicks and keys and check the page state, click and type in headless chrome and read the result, check a static page in real chrome with a script, run a script against a static page in headless chrome, interact with a live page and check the state after the interaction, exercise a local html page in chrome with javascript
+    Search: run js on the page and get the value, execute script in headless chrome, storage keys and console from the page, drive a page with clicks and keys and check its state, click and type in headless chrome and read the result, run a script against a page in real chrome
 
     Args:
         src: the path to a local HTML (its directory is served over HTTP by itself, as in

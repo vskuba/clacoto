@@ -107,7 +107,7 @@ async def browser_scenario_run(scenario: BrowserScenario, session_id: str = '',
                                film: bool = True, site_id: int = 0) -> dict:
     """Executes the steps in order and returns the run's trace.
 
-    Search: execute steps in order and return the trace, run the scenario steps, execute a scenario, drive a real browser through a sign-in and save page answers, sign in to a site in a real browser and extract page answers, fill a login form click through and save the page results, drive a browser through a sign-in and extract page text
+    Search: execute steps in order and return the trace, run the scenario steps, execute a scenario, drive a real browser through a sign-in and save the answers
 
     `user_agent` and `extra_headers` — whom the temporary tab represents itself as.
     ⚠ A ready session (`session_id` given) already has them set on opening and here they
