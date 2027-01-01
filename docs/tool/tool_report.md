@@ -283,6 +283,6 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 page          793bae91
 tool_stable_test_clock 48b296a7
 tool_stats    ff4584c6
-tool_stats_changes 9b32e208
+tool_stats_changes 8e7a8fb5
 tool_stats_tokens 02af7c97
 -->

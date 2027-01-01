@@ -119,7 +119,7 @@ State lives in `~/.cache/clacoto/usage/decisions.json` (`TOOL_USAGE_DECISIONS_ST
 
 ```bash
 cct usage --decide <id> accept --note 'owner accepted'
-cct usage --decide <id> reject
+cct usage --decide <id> reject --note 'not needed'
 cct usage --decide <id> later
 cct usage --decide <id> done --note 'commit abc123'
 ```
@@ -134,7 +134,11 @@ Rejected and `later` rows are hidden; `later` returns after `loop.answer_later_d
 7, bounds 1..365) or when the weight grows by at least 50%. An answer is remembered for
 `loop.answer_keep_days` days (default 90, bounds 1..3650): inside that time a rejected proposal
 does not come back even when the need is searched again; after it the answer is forgotten, the
-next state write drops it from disk, and a new search may propose the need again. `accept` prints a
+next state write drops it from disk, and a new search may propose the need again. Only
+`done` and `reject` take a `--note`, the record of what happened. Answered rows linger in
+the dashboard tables for `badges.candidate_processed_days` days when the row is a create,
+otherwise `badges.proposal_processed_days` days (both default 7, bounds 1..90, counted
+from the answer day), then drop out of view. `accept` prints a
 ready English subagent task text; `done` works even for an id whose evidence has left the report
 window. The Stop nudge can answer the same state with `cct-loop-answer <id> yes|later|never`
 (module `clacoto.tool_.tool_loop_answer`).
@@ -217,5 +221,5 @@ project inventory is used.
   retire candidate yet.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6513fc80
+page          557edfe2
 -->

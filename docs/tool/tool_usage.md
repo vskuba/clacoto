@@ -53,7 +53,13 @@ those rows. An answered row stays in the
 report with its answer while `loop.answer_keep_days` remembers it (default 90 days, bounds
 1..3650), even after the journal forgets the searches behind it, so a repeated need shows what
 was decided. After that period the answer is forgotten: readers leave it out and the next write
-physically drops it, so a rejected need can be proposed again on new searches. `--apply ID` applies
+physically drops it, so a rejected need can be proposed again on new searches. `done` and
+`reject` need a `--note` saying what was done; `accept` and `later` do not. An answered row
+stays visible in the dashboard for `badges.candidate_processed_days` days (create rows) or
+`badges.proposal_processed_days` days (every other kind), default 7, bounds 1..90, counted
+from the day of the answer, so the owner can still see what was decided; the row then leaves
+the table, though the answer itself is still remembered for `loop.answer_keep_days` days.
+`--apply ID` applies
 a memory improve-description proposal: it edits the tool's `Search:` line and runs the probe
 check. `--with-synthetic` includes bench and card searches; `--remove-days` sets the
 never-shown-never-run window (default 60); `--weights` overrides the weight formula knobs
@@ -232,14 +238,14 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cd6509a1
+page          ab30614a
 tool_crash    862c3bb8  unverified
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
 tool_run      475785b5
 tool_usage    7aa82871
 tool_usage_bash dbba3e64
-tool_usage_decisions 88d84712
+tool_usage_decisions 37b79556
 tool_usage_decisions_store b40a57cc  unverified
 tool_usage_journal f86a4e27
 tool_usage_memory 27d81072
