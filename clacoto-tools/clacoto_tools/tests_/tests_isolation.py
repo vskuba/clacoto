@@ -157,7 +157,7 @@ TESTS_SLOT_WAIT_ENV = 'CLACOTO_TESTS_SLOT_WAIT'
 # How many of the slowest test ids one suite-run event carries.
 TESTS_RUN_SLOWEST = 5
 # How many names of failed tests one suite-run event carries; the counts beside them are complete.
-TESTS_RUN_FAILING = 10
+TESTS_RUN_FAILING = 300
 # How many of the biggest RSS-growth tests one worker keeps and the session reports.
 TESTS_MEM_TOP_N = 8
 # Env prefixes of plugin options a console carries — dropped for every test (the console guard).
