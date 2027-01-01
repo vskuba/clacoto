@@ -238,7 +238,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          19db41ea
+page          8e63787b
 tool_crash    862c3bb8  unverified
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
