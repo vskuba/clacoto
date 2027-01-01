@@ -1052,7 +1052,7 @@ def _functions(base: Path, package: str = '') -> list[dict]:
         where = path.relative_to(base).as_posix()
         if '/' not in where and where in TOOL_CATALOG_BOOTSTRAP:
             continue                               # the layer's path bootstrap, not a tool
-        guard, subs, called, imports = _cli_map(tree)
+        guard, subs, called, imports = _cli_map(tree, source)
         module_doc = ast.get_docstring(tree) or ''
         exit_contract = tool_catalog_exit_contract(module_doc)
         module_rare = tool_catalog_rare_doc(module_doc)
@@ -1217,7 +1217,7 @@ def _summary(doc: str) -> str:
     return first
 
 
-def _cli_map(tree: ast.Module) -> tuple:
+def _cli_map(tree: ast.Module, source: str = '') -> tuple:
     """The module's CLI: the `__main__` guard, subcommands, who is reached, which libraries are called.
 
     Reached — means called from the `if __name__ == '__main__'` block directly or through
@@ -1229,6 +1229,15 @@ def _cli_map(tree: ast.Module) -> tuple:
     (`from pypdf import PdfReader` inside a function — the same module dependency).
     Wrapped in `try:` or in `if TYPE_CHECKING:` are not counted: there the dependency is
     knowingly spare, without it the module lives.
+
+    `source` is the text the tree was parsed from: a plain substring test cuts the walk before
+    it starts — a file without `add_parser` cannot name a subcommand, a file without `__main__`
+    cannot carry the guard (and then no name is reached, by definition). Without the source
+    the full traversal answers, as before. Imports are statements, so in a file with neither
+    marker the walk descends only into statements; `add_parser` is a call inside any
+    expression, so a file carrying it still gets the full walk. One traversal collects all
+    four answers, carrying the spare flag down: an import inside a `try:` body or an `if
+    TYPE_CHECKING:` block is spare, the rest is a dependency.
     """
     funcs = {node.name: node for node in tree.body
              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
@@ -1236,20 +1245,19 @@ def _cli_map(tree: ast.Module) -> tuple:
     guard = False
     seeds: set[str] = set()
     imports: set[str] = set()
+    maybe_subs = not source or 'add_parser' in source
+    maybe_guard = not source or '__main__' in source
+    need_expressions = maybe_subs
 
-    # One traversal, carrying the spare flag down: an import inside a `try:`
-    # body or an `if TYPE_CHECKING:` block is spare, the rest is a dependency.
-    # The flag replaces the old second walk of every such block, which re-visited
-    # the same subtree for every enclosing block.
     stack = [(tree, False)]
     while stack:
         node, spare = stack.pop()
-        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        if (maybe_subs and isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                 and node.func.attr == 'add_parser' and node.args
                 and isinstance(node.args[0], ast.Constant)
                 and isinstance(node.args[0].value, str)):
             subs.append(node.args[0].value)
-        if isinstance(node, ast.If) and _main_guard(node.test):
+        if maybe_guard and isinstance(node, ast.If) and _main_guard(node.test):
             guard = True
             seeds |= _loads(node)
         if isinstance(node, (ast.Import, ast.ImportFrom)) and not spare \
@@ -1266,19 +1274,32 @@ def _cli_map(tree: ast.Module) -> tuple:
             continue
         child_spare = spare or (isinstance(node, ast.If) and _type_checking(node.test))
         for child in ast.iter_child_nodes(node):
+            if not need_expressions and not _holds_statements(child):
+                continue
             stack.append((child, child_spare))
 
     called: set[str] = set()
-    stack = [name for name in seeds if name in funcs]
-    while stack:
-        name = stack.pop()
-        if name in called:
-            continue
-        called.add(name)
-        stack += [item for item in _loads(funcs[name])
-                  if item in funcs and item not in called]
+    if maybe_guard:
+        stack = [name for name in seeds if name in funcs]
+        while stack:
+            name = stack.pop()
+            if name in called:
+                continue
+            called.add(name)
+            stack += [item for item in _loads(funcs[name])
+                      if item in funcs and item not in called]
 
     return guard, tuple(sorted(set(subs))), called, tuple(sorted(imports))
+
+
+def _holds_statements(node) -> bool:
+    """Whether a node can contain imports or the main guard: statements and their holders."""
+    if isinstance(node, ast.stmt):
+        return True
+    if isinstance(node, ast.ExceptHandler):
+        return True
+    match_case = getattr(ast, 'match_case', None)
+    return bool(match_case and isinstance(node, match_case))
 
 
 def _type_checking(test: ast.expr) -> bool:
