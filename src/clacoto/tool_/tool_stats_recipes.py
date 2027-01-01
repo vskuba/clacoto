@@ -91,7 +91,7 @@ TOOL_STATS_RECIPES_EMPTY = [
 def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: float,
                                show_queries: bool = True, journal: list | None = None,
                                catalog: list | None = None, origin=None,
-                               bucket_key=None) -> tuple[dict, dict]:
+                               bucket_key=None, decisions_only: bool = False) -> tuple[dict, dict]:
     """The Recipes section's per-day buckets and item metadata from the three honest sources.
 
     Search: collect recipe section buckets, assembled chains executed chains candidates, recipe chains list.
@@ -116,6 +116,8 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
             dropped from the run sequence BEFORE chains are built. None — no filtering.
         bucket_key: an optional epoch→key callable overriding the day bucket (the rolling-24 h
             pass passes `tool_stats_base_hour_key`); the snapshot rows ride on `now`'s bucket.
+        decisions_only: describe only the chains long and frequent enough for a `create` decision,
+            and read the saved stores of their projects alone — the rest of the page is left out.
 
     Returns:
         tuple: `(data, items)` — `data[day][project]` the numeric buckets, `items` the static
@@ -152,15 +154,19 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
     def label_of(text: str) -> str:
         return str(text or '')[:120] if show_queries else _tool_stats_top_words(text)
 
+    cwd_roots: dict = {}
+
     def root_of_cwd(cwd: str) -> str:
         """One cwd → its project root path (for resolving candidate step refs); '' if unknown."""
         cwd = str(cwd or '')
         if not cwd:
             return ''
-        try:
-            return str(tool_recipe_store_root_of(cwd))
-        except Exception:  # noqa: BLE001 — an unresolvable cwd carries no project root
-            return ''
+        if cwd not in cwd_roots:          # git is asked once per folder, not once per occurrence
+            try:
+                cwd_roots[cwd] = str(tool_recipe_store_root_of(cwd))
+            except Exception:  # noqa: BLE001 — an unresolvable cwd carries no project root
+                cwd_roots[cwd] = ''
+        return cwd_roots[cwd]
 
     # ── Source 1: chains the search assembled (the find show journal rows with 2+ steps) ──
     assembled_seqs: list = []
@@ -216,6 +222,11 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
     # non-assembled sequence — the suggested save command whose step refs are resolved through the
     # layer + the chain project's tool roots (subcommand rules included) to an existing
     # file:function (else "needs manual refs").
+    chain_days = config_retro_create_chain_days()
+    if decisions_only:                    # only a chain long and frequent enough can be a decision
+        exec_groups = {key: group for key, group in exec_groups.items()
+                       if group.get('count', 0) >= TOOL_STATS_RECIPE_CANDIDATE_MIN
+                       and len(group.get('days') or ()) >= chain_days}
     for key, group in exec_groups.items():
         tools = group['tools']
         assembled = any(_contains_subseq(chain, tuple(tools)) for chain in assembled_seqs)
@@ -262,8 +273,11 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
             cmeta['run_after'] = cmeta.get('run_after', 0) + n
 
     # ── Source 3: saved recipes (the project outcome stores + migrate-read of .recipe, read-only) ──
-    cwds = {str(e.get('cwd')) for e in events if e.get('cwd')}
-    cwds |= {str(r.get('cwd')) for r in impressions if r.get('cwd')}
+    if decisions_only:                    # the stores of the chains' own projects, not of every folder
+        cwds = {str(group.get('root')) for group in exec_groups.values() if group.get('root')}
+    else:
+        cwds = {str(e.get('cwd')) for e in events if e.get('cwd')}
+        cwds |= {str(r.get('cwd')) for r in impressions if r.get('cwd')}
     if root:
         cwds.add(root)
     roots: dict = {}
@@ -338,7 +352,6 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
     # that needs manual refs (so no recipe can be saved for it) and ran on enough different
     # days over all time — the one place that rule lives; the decisions engine and the Recipes
     # page both read this flag instead of counting the chain a second time.
-    chain_days = config_retro_create_chain_days()
     for key, meta in items['executed'].items():
         by_day: dict = {}
         for day, by_project in data.items():
@@ -404,7 +417,10 @@ def tool_stats_recipes_chain_rows(events: list, now: float, root: str = '',
     days over all time. Each row is the collect meta plus its executed-sequence `key`;
     callers filter on it, never recount the chain from the journal.
     """
-    _data, items = tool_stats_recipes_collect(events, [], root, now, catalog=catalog)
+    from clacoto.tool_.tool_stats import tool_stats_owned_runs  # noqa: PLC0415 — tool_stats imports us
+    events, origin = tool_stats_owned_runs(events, catalog)
+    _data, items = tool_stats_recipes_collect(events, [], root, now, catalog=catalog,
+                                              origin=origin, decisions_only=True)
     rows = []
     for key, meta in (items.get('executed') or {}).items():
         if isinstance(meta, dict) and meta.get('chain_decision'):

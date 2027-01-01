@@ -682,9 +682,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     if project_tools is None and machine_catalog:
         project_tools = _tool_stats_project_tools()
     origin = _tool_stats_origin_resolver(modules, project_tools)
-    # A run no floor owns (`python -m <a module of an installed package>`) is no tool at all.
-    events = [e for e in events if e.get('kind') != 'run'
-              or origin(str(e.get('name') or ''), tool_usage_name_key(str(e.get('name') or '')))]
+    events = _tool_stats_owned(events, origin)
     exit_crash_codes = _tool_stats_exit_contracts(catalog, root)
     aliases = _tool_stats_session_aliases(events, recipes, journal, root)
     # Synthetic searches: the search machinery's own bench/probe records carry a module label
@@ -1550,6 +1548,21 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
     return value
 
 
+def tool_stats_owned_runs(events: list, catalog: list | None = None) -> tuple:
+    """`(events, origin)`: the events without the runs of no known tool, and the run-name classifier.
+
+    Search: drop runs of removed tools, owned tool runs, the same runs the report counts.
+
+    The report and every reader that counts chains of tools beside it start from the same runs;
+    otherwise one chain gets two ids, and an answer given on the page does not reach the other reader.
+    """
+    catalog = tool_catalog(TOOL_CATALOG_ROOT) if catalog is None else catalog
+    modules = {tool_catalog_module_name(str(row.get('where') or '')) for row in catalog or []
+               if row.get('where')}
+    origin = _tool_stats_origin_resolver(modules, _tool_stats_project_tools())
+    return _tool_stats_owned(events, origin), origin
+
+
 def _tool_stats_built_by() -> str:
     """The release of this code; '' — it runs from a checkout that was never installed."""
     try:
@@ -2116,6 +2129,12 @@ _TOOL_STATS_OFFERED_ROWS = 3
 _TOOL_STATS_OFFERED_WINDOW_S = 60
 # The packages of the ecosystem that are neither the layer nor a plugin: their own tab `Package`.
 _TOOL_STATS_PACKAGE_RE = re.compile(r'lekalo14(_\w+)?(\.|$)')
+
+
+def _tool_stats_owned(events: list, origin) -> list:
+    """The events without the runs no floor owns (`python -m <a module of an installed package>`, a removed tool)."""
+    return [e for e in events if e.get('kind') != 'run'
+            or origin(str(e.get('name') or ''), tool_usage_name_key(str(e.get('name') or '')))]
 
 
 def _tool_stats_origin_resolver(modules: set, project_tools: dict | set | None = None):
