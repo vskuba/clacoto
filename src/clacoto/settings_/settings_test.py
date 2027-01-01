@@ -23,6 +23,7 @@ _PLACES = {
     'badges.new_days': ('tools', 'tools', 10),
     'badges.improved_days': ('tools', 'tools', 20),
     'badges.error_processed_days': ('tools', 'tools', 25),
+    'badges.event_processed_days': ('tools', 'tools', 26),
     'unused.project_days': ('tools', 'tools', 30),
     'unused.universal_days': ('tools', 'tools', 40),
     'search.found_min_percent': ('search', 'needs', 10),

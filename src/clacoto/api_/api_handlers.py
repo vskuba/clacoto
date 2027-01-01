@@ -17,7 +17,8 @@ def api_handlers_events_create(request) -> tuple:
     Search: API events create handler, post event note through service, event id dedupe.
     """
     data = request.json if isinstance(request.json, dict) else {}
-    allowed = ('area', 'level', 'title', 'detail', 'project', 't', 'id', 'subject', 'closes')
+    allowed = ('area', 'level', 'title', 'detail', 'project', 't', 'id', 'subject', 'closes',
+               'answered')
     for key in data:
         if key not in allowed:
             return 400, {'ok': False, 'error': f'{key} is not an accepted field'}
@@ -25,7 +26,8 @@ def api_handlers_events_create(request) -> tuple:
         data.get('area'), data.get('level'), data.get('title'), data.get('detail', ''),
         data.get('project', ''), data.get('t'), source=request.owner, id=data.get('id'),
         now=request.now, journal_path=request.journal_path,
-        subject=data.get('subject', ''), closes=data.get('closes', False))
+        subject=data.get('subject', ''), closes=data.get('closes', False),
+        answered=data.get('answered', False))
     if not result.get('ok'):
         reason = str(result.get('error') or '')
         if reason and not reason.startswith('event was not written'):

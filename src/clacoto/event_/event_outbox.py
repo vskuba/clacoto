@@ -35,7 +35,7 @@ def event_outbox_write(fields: dict, source: str, folder=None) -> str:
 
     Args:
         fields: the note body fields (`area`, `level`, `title`, `detail`, `project`, `t`, `id`,
-            and optional `subject`, `closes`).
+            and optional `subject`, `closes`, `answered`).
         source: the token owner's name resolved by the client before the service was asked.
         folder: explicit outbox folder (tests); empty — `~/.local/state/clacoto/outbox`.
 
@@ -56,7 +56,8 @@ def event_outbox_write(fields: dict, source: str, folder=None) -> str:
     except OSError:
         pass
     data = {key: fields[key] for key in
-            ('area', 'level', 'title', 'detail', 'project', 't', 'id', 'subject', 'closes')
+            ('area', 'level', 'title', 'detail', 'project', 't', 'id', 'subject', 'closes',
+             'answered')
             if key in fields}
     data['source'] = str(source or '')
     path = target / event_outbox_name(event_id)

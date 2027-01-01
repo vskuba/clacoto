@@ -403,6 +403,7 @@ EVENTS = [
             EventField('id', 'str'),
             EventField('subject', 'str'),
             EventField('closes', 'bool'),
+            EventField('answered', 'bool'),
         ),
     ),
 ]

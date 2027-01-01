@@ -51,19 +51,21 @@ def test_event_note_subject_and_closes_are_validated_and_stored_once(tmp_path, m
         token_file, _token = _token_file(tmp_path)
         stamp = time.time() - 10
         got = event_note('Jobs', 'info', 'job nightly works again', subject='job:acme-addon/nightly',
-                         closes=True, t=stamp, token_file=str(token_file))
+                         closes=True, answered=True, t=stamp, token_file=str(token_file))
         assert got == {'ok': True, 'error': ''}
         row = clacoto_journal_load(str(journal), kind='event.note')[0]['payload']
         assert row['subject'] == 'job:acme-addon/nightly' and row['closes'] is True
+        assert row['answered'] is True
         # An old sender carries neither field: the stored payload stays exactly the old shape.
         got = event_note('Files', 'warn', 'old sender', t=stamp, token_file=str(token_file))
         assert got == {'ok': True, 'error': ''}
         old = [one['payload'] for one in clacoto_journal_load(str(journal), kind='event.note')][-1]
-        assert 'subject' not in old and 'closes' not in old
+        assert 'subject' not in old and 'closes' not in old and 'answered' not in old
         for kwargs, needle in (
             ({'subject': 5}, 'subject'),
             ({'subject': 'x' * 161}, 'subject'),
             ({'closes': 'yes'}, 'closes'),
+            ({'answered': 'yes'}, 'answered'),
         ):
             bad = event_note('Jobs', 'info', 'bad shape', token_file=str(token_file), **kwargs)
             assert bad['ok'] is False and needle in bad['error'], bad

@@ -78,6 +78,8 @@ TESTS_REMARKABLE_FAILED = 4000
 TESTS_REMARKABLE_LARGE = 30
 # Folders of experiments: a copy there is no repository, whatever its folder is called.
 TESTS_TEMPORARY_ROOTS = ('/tmp/', '/var/tmp/')
+# cwd -> git main root, so a journal with many runs asks git once per folder.
+_tests_event_root_cache: dict = {}
 # The outcome words pytest's summary line uses, mapped to the payload's count fields.
 _SUMMARY_WORDS = (('passed', 'passed'), ('failed', 'failed'), ('skipped', 'skipped'),
                   ('errors', 'errors?'), ('xfailed', 'xfailed'), ('xpassed', 'xpassed'))
@@ -605,18 +607,67 @@ def _tests_fixed_times(journal: list) -> dict:
     Newest to oldest, per project the earliest green whole-suite run seen so far (a green run
     replaces it for older runs); a failed run takes the one seen so far, or `None`. A partial
     run, a green run of another project, and a green run before the failed one never fix it.
+    A full green run also fixes failed runs of the same repository root: the baseland runs
+    a member folder's whole suite from inside that folder and records it under the main
+    checkout's name, while a failed run of the member's tests is recorded from the root
+    under the member's name — both share one git main root, taken from the recorded cwd,
+    never a hard-coded pair of names.
     """
     earliest_green: dict = {}
+    earliest_green_root: dict = {}
     fixed: dict = {}
     for event in sorted((one for one in journal if one.get('kind') == 'tests.run'),
                         key=lambda one: float(one.get('t') or 0), reverse=True):
         rec = _tests_run_record(event)
         project = _tests_remarkable_repo(event, rec)
+        root = _tests_event_root(event)
         if rec['suite'] == 'full' and rec['ok']:
-            earliest_green[project] = float(event.get('t') or 0)
+            stamp = float(event.get('t') or 0)
+            earliest_green[project] = stamp
+            if root:
+                earliest_green_root[root] = stamp
         elif not rec['ok']:
-            fixed[id(event)] = earliest_green.get(project)
+            candidates = [earliest_green.get(project)]
+            if root:
+                candidates.append(earliest_green_root.get(root))
+            fixed[id(event)] = min((one for one in candidates if one is not None),
+                                   default=None)
     return fixed
+
+
+def _tests_event_root(event: dict) -> str:
+    """The git main root of a run's recorded cwd, or '' when the folder is not a repository.
+
+    Search: repository root of a tests run, git main root from cwd, member folder root.
+    """
+    cwd = str(event.get('cwd') or '')
+    if not cwd:
+        return ''
+    return _tests_event_root_for_cwd(cwd)
+
+
+def _tests_event_root_for_cwd(cwd: str) -> str:
+    """The cached `_tests_event_root` answer for one cwd (one git question per folder)."""
+    if cwd in _tests_event_root_cache:
+        return _tests_event_root_cache[cwd]
+    return _tests_event_root_resolve(cwd)
+
+
+def _tests_event_root_resolve(cwd: str) -> str:
+    from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
+    try:
+        git_root = config_root_git(cwd, 'rev-parse', '--show-toplevel')
+    except Exception:                    # noqa: BLE001 — a gone folder is just rootless
+        git_root = ''
+    if git_root:
+        try:
+            root = str(config_root_main_root(git_root))
+        except Exception:                # noqa: BLE001 — fall back to the git root itself
+            root = git_root
+    else:
+        root = _tool_stats_main_root(cwd)
+    _tests_event_root_cache[cwd] = root
+    return root
 
 
 def _tests_monorepo_plugin(event: dict, rec: dict) -> str:

@@ -14,7 +14,7 @@ from clacoto.tool_.tool_usage_decisions import (
     _decision_id, _machine_settle_note, tool_usage_decisions,
     tool_usage_decisions_decide, tool_usage_decisions_format, tool_usage_decisions_state_load,
     tool_usage_decisions_pending, tool_usage_decisions_reconcile, tool_usage_decisions_state_save,
-    tool_usage_decisions_candidate_processed_days, tool_usage_decisions_error_processed_days,
+    tool_usage_decisions_candidate_processed_days, tool_usage_decisions_error_processed_days, tool_usage_decisions_event_processed_days,
     tool_usage_decisions_proposal_processed_days,
     tool_usage_decisions_task, tool_usage_decisions_top, tool_usage_decisions_signals,
     tool_usage_decisions_signals_check, tool_usage_decisions_signals_text)
@@ -1114,20 +1114,25 @@ def test_processed_days_default_seven_and_clamp_to_bounds(monkeypatch):
     assert tool_usage_decisions_candidate_processed_days() == 7
     assert tool_usage_decisions_proposal_processed_days() == 7
     assert tool_usage_decisions_error_processed_days() == 7
+    assert tool_usage_decisions_event_processed_days() == 7
     monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
                         {'badges.candidate_processed_days': 3,
                          'badges.proposal_processed_days': 200,
-                         'badges.error_processed_days': 5}.get)
+                         'badges.error_processed_days': 5,
+                         'badges.event_processed_days': 2}.get)
     assert tool_usage_decisions_candidate_processed_days() == 3
     assert tool_usage_decisions_proposal_processed_days() == 90
     assert tool_usage_decisions_error_processed_days() == 5
+    assert tool_usage_decisions_event_processed_days() == 2
     monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
                         {'badges.candidate_processed_days': 0,
                          'badges.proposal_processed_days': 'nope',
-                         'badges.error_processed_days': 0}.get)
+                         'badges.error_processed_days': 0,
+                         'badges.event_processed_days': 0}.get)
     assert tool_usage_decisions_candidate_processed_days() == 1
     assert tool_usage_decisions_proposal_processed_days() == 7
     assert tool_usage_decisions_error_processed_days() == 1
+    assert tool_usage_decisions_event_processed_days() == 1
 
 
 def test_badge_days_carry_three_different_processed_numbers(monkeypatch):
@@ -1136,10 +1141,11 @@ def test_badge_days_carry_three_different_processed_numbers(monkeypatch):
     monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
                         {'badges.candidate_processed_days': 3,
                          'badges.proposal_processed_days': 11,
-                         'badges.error_processed_days': 4}.get)
+                         'badges.error_processed_days': 4,
+                         'badges.event_processed_days': 9}.get)
     days = changes.tool_stats_changes_badge_days()
     assert days['candidate_processed'] == 3 and days['proposal_processed'] == 11
-    assert days['error_processed'] == 4
+    assert days['error_processed'] == 4 and days['event_processed'] == 9
 
 
 def test_done_and_reject_need_a_note_later_does_not(tmp_path):

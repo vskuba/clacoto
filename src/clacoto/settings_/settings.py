@@ -174,6 +174,13 @@ SETTINGS = (
                        'included, then leaves. A higher number keeps it longer.',
                   tab='tools', group='tools', order=25,
                   owner='tool_/tool_usage_decisions.py'),
+    ConfigSetting(key='badges.event_processed_days', label='Processed event is shown for',
+                  kind='int', default=7, bounds=(1, 90), unit='days', short='Processed shown for',
+                  help='An event alert answered on the Events page carries the badge '
+                       '"processed" for this many days, the day of the answer included, then '
+                       'leaves. A higher number keeps it longer.',
+                  tab='tools', group='tools', order=26,
+                  owner='tool_/tool_usage_decisions.py'),
     ConfigSetting(key='unused.recipe_days', label='Recipe is unused after',
                   kind='int', default=30, bounds=(1, 3650), unit='days', short='Unused after',
                   help='A saved recipe that did not run for this many days gets the badge '

@@ -121,7 +121,8 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 180
-TOOL_STATS_MODEL_VERSION = 67  # 67: a failed suite run carries `fixed_t` (the first later
+TOOL_STATS_MODEL_VERSION = 68  # 68: an event row carries `fixed_note` and `fixed_by`;
+                               # 67: a failed suite run carries `fixed_t` (the first later
                                #     green run of the whole suite), `meta.badge_days` the days
                                #     of a processed error;
                                # 66: a crash row carries `cause` (what ended the run, from the

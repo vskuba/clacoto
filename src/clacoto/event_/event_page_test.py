@@ -6,7 +6,9 @@ events kind table, event record unchanged.
 from datetime import datetime
 
 from clacoto.event_.event_page import (EVENT_PAGE_ITEMS_CAP, EVENT_PAGE_RECORDS,
-                                       event_page_collect, event_page_record)
+                                       event_page_collect, event_page_derived_subject,
+                                       event_page_record)
+from clacoto.event_.event_note import EVENT_NOTE_SUBJECT_CHARS
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOST_BUCKET, TOOL_STATS_LAYER_BUCKET,
                                            tool_stats_base_hour_key)
 
@@ -221,6 +223,74 @@ def test_old_release_row_and_event_note_are_one_page_item():
     event_page_collect(journal, data, items)
     rows = list(items['events'].values())
     assert len(rows) == 1 and rows[0]['title'] == 'switch to clacoto 1.1'
+
+def test_derived_subject_fits_the_note_limit_and_names_area_project_title():
+    """The derived subject is `row:<area>/<project>/<title>`, cut to the note limit."""
+    assert event_page_derived_subject('Disk', 'shop', 'disk is full') == \
+        'row:Disk/shop/disk is full'
+    long_subject = event_page_derived_subject('Tests', 'shop', 'x' * 300)
+    assert len(long_subject) == EVENT_NOTE_SUBJECT_CHARS
+    assert long_subject.startswith('row:Tests/shop/')
+    assert event_page_derived_subject('', 'shop', 'title') == ''
+
+
+def test_a_row_without_a_subject_is_closed_by_its_derived_subject():
+    """A machine bad row with no subject is fixed by a closing event of its derived subject."""
+    derived = event_page_derived_subject(
+        'Services', TOOL_STATS_LAYER_BUCKET, 'unit-a.service failed')
+    journal = [
+        _row(100.0, 'machine.service',
+             {'unit': 'unit-a.service', 'state': 'failed', 'key': 'a'},
+             project=TOOL_STATS_LAYER_BUCKET),
+        _row(200.0, 'event.note', {'area': 'Services', 'level': 'info',
+                                   'title': 'unit-a.service works again', 'detail': 'restarted',
+                                   'subject': derived, 'closes': True}),
+    ]
+    data, items = {}, {}
+    event_page_collect(journal, data, items)
+    rows = {row['title']: row for row in items['events'].values()}
+    assert rows['unit-a.service failed']['fixed_at'] == 200.0
+    assert rows['unit-a.service failed']['fixed_note'] == 'restarted'
+    assert rows['unit-a.service failed']['fixed_by'] == 'auto'
+    assert rows['unit-a.service failed']['subject'] == derived
+
+
+def test_an_answer_closing_carries_fixed_by_answer_and_the_same_alert_later_is_open():
+    """An `answered` closing fixes earlier rows with its detail; a later same alert stays open."""
+    derived = event_page_derived_subject('Disk', TOOL_STATS_HOST_BUCKET,
+                                         'the disk ran below its warning line')
+    journal = [
+        _row(100.0, 'machine.disk', {'free_gb': 0.5, 'need_gb': 2.0}),
+        _row(200.0, 'event.note', {'area': 'Disk', 'level': 'info', 'title': 'disk dealt with',
+                                   'detail': 'cleaned old logs', 'subject': derived,
+                                   'closes': True, 'answered': True}),
+        _row(300.0, 'machine.disk', {'free_gb': 0.4, 'need_gb': 2.0}),
+    ]
+    data, items = {}, {}
+    event_page_collect(journal, data, items)
+    rows = sorted(items['events'].values(), key=lambda row: row['t'])
+    assert len(rows) == 2                       # the answer itself makes no row
+    assert rows[0]['t'] == 100.0
+    assert rows[0]['fixed_at'] == 200.0 and rows[0]['fixed_note'] == 'cleaned old logs'
+    assert rows[0]['fixed_by'] == 'answer'
+    assert rows[0]['subject'] == derived
+    assert 'fixed_at' not in rows[1]            # the same alert later is a new open alert
+
+
+def test_a_closing_at_the_same_time_fixes_and_an_unknown_detail_is_empty():
+    """A closing at the row's own time counts (at or before); no detail means fixed_note ''."""
+    journal = [
+        _row(100.0, 'event.note', {'area': 'Jobs', 'level': 'bad', 'title': 'job fails',
+                                   'subject': 'job:alpha-addon/job'}),
+        _row(100.0, 'event.note', {'area': 'Jobs', 'level': 'info', 'title': 'job works again',
+                                   'subject': 'job:alpha-addon/job', 'closes': True}),
+    ]
+    data, items = {}, {}
+    event_page_collect(journal, data, items)
+    rows = {row['title']: row for row in items['events'].values()}
+    assert rows['job fails']['fixed_at'] == 100.0
+    assert rows['job fails']['fixed_note'] == '' and rows['job fails']['fixed_by'] == 'auto'
+
 
 def _row(t, kind, payload, cwd='', project=''):
     return {'t': t, 'kind': kind, 'payload': payload, 'cwd': cwd, 'project': project}

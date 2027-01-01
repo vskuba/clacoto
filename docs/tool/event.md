@@ -41,14 +41,31 @@ event_note(area='Files', level='warn', title='Disk almost full',
 The HTTP body, its field limits and every status code are on the [API page](token_api.md);
 the token's name becomes `source` and success answers 201 with the event id.
 
+### 2.1 Answering an alert
+
+```bash
+cct event_.event_answer [--days N] [--json]          # open alerts and warnings, newest first
+cct event_.event_answer --done <id> --note "what was done"
+```
+
+`event_answer` lists one line per subject — short id, level, area, project, title, how many
+times the alert came and its last time. Answering writes one `event.note` through `event_note`
+with `closes: true` and `answered: true` and the note as its detail; the page then shows the
+row as `fixed_by: 'answer'` with the note as `fixed_note`, and the answering event itself
+makes no row and no count of its own. An alert without a subject of its own is answered
+under the derived subject `row:<area>/<project>/<title>`, which the page and the command
+build the same way.
+
 ## 3. How it works
 
 `event_note` checks the form once (`event_note_check`), resolves the token owner, posts to
 `POST /api/events` and answers `{"ok": true, "error": ""}` when the API accepts or queues it.
-The optional `subject` and `closes` fields are validated there too: `subject` is one line up to
-160 characters and `closes` must be a boolean. They travel through the API and the outbox only
-when supplied, so an old sender keeps the exact old payload and old journal rows stay as they
-were. A row with `closes: true` is an ordinary info event on the page.
+The optional `subject`, `closes` and `answered` fields are validated there too: `subject` is
+one line up to 160 characters, and `closes` and `answered` must be booleans. They travel
+through the API and the outbox only when supplied, so an old sender keeps the exact old
+payload and old journal rows stay as they were. A row with `closes: true` is an ordinary info
+event on the page, unless it also carries `answered: true`, when it is an answer and makes no
+row of its own.
 An explicit token or token file that is missing is refused; the core's own writers pass none
 and use `~/.local/state/clacoto/token`, issued by the release step (and lazily if absent).
 The token never appears in an answer, the journal, an outbox file or an error.
@@ -76,13 +93,19 @@ changed nothing and writes no page event; its old `deploy.release` journal row s
 statistics readers. A release title names the package released: the project's own name
 (`alpha-addon`, `clacoto` or `clacoto-tools`), never the internal `core` label.
 
-The Events page data closes a `bad` or `warn` row when its subject has a later `event.note`
-with `closes: true`: the row gets `fixed_at`, while the closing event stays an ordinary info
-row and the chart buckets still count both events. The lookup reads all event notes, so a
-closing event outside the shown days still closes the row; a new failure after that closing
-is open again. Jobs write every failure, timeout and refused registration under the subject
-`job:<owner>/<name>` and their first `ok` or `nothing` run after a failure or refused
-registration writes one info event titled `job NAME works again` with `closes: true`.
+The Events page data closes a `bad` or `warn` row when its subject has a closing `event.note`
+with `closes: true` at or after the row: the row gets `fixed_at`, `fixed_note` (the closing
+event's detail, `''` when it names none) and `fixed_by` — `'answer'` for an `answered`
+closing, `'auto'` for an ordinary one. A row without a subject is closed under the derived
+subject `row:<area>/<project>/<title>`, cut to the 160-character subject limit. The closing
+event stays an ordinary info row and the chart buckets still count both events, unless it is
+an answer. The lookup reads all event notes, so a closing event outside the shown days
+still closes the row; a new failure after that closing is open again. Jobs write every
+failure, timeout and refused registration under the subject `job:<owner>/<name>` and their
+first `ok` or `nothing` run after a failure or refused registration writes one info event
+titled `job NAME works again` with `closes: true`. How long a processed event stays shown is
+the setting `badges.event_processed_days` (default 7, 1..90), next to
+`badges.error_processed_days`.
 
 ## 4. Known problems
 
@@ -91,11 +114,12 @@ caller's home and keep the time they happened. An unknown token is refused at on
 queued. A broken JSON file stays in the outbox and counts as failed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4660e547
+page          93a0c00a
+event_answer  37cc0346  unverified
 event_core    5a0fccd8  unverified
 event_machine df3277da  unverified
-event_note    c8158024  unverified
-event_outbox  ab065aed  unverified
-event_page    6c1879ff  unverified
-event_store   7a634a0e  unverified
+event_note    3b1e4a08  unverified
+event_outbox  44b239b3  unverified
+event_page    dd3aeebb  unverified
+event_store   14c35248  unverified
 -->

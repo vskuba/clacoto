@@ -127,9 +127,10 @@ def tool_stats_changes_badge_days() -> dict:
     `badges.improved_days`); `recipe` is the days a saved recipe is new (setting
     `badges.recipe_new_days`). The report carries all three in `meta.badge_days`, and the
     dashboard draws the badges from them. Beside them stand `candidate_processed`,
-    `proposal_processed` and `error_processed` — the days an answered candidate, proposal or
-    tool error stays shown (settings `badges.candidate_processed_days`,
-    `badges.proposal_processed_days`, `badges.error_processed_days`).
+    `proposal_processed`, `error_processed` and `event_processed` — the days an answered
+    candidate, proposal, tool error or event alert stays shown (settings
+    `badges.candidate_processed_days`, `badges.proposal_processed_days`,
+    `badges.error_processed_days`, `badges.event_processed_days`).
     """
     stored = {'new': config_setting_get('badges.new_days'),
               'improved': config_setting_get('badges.improved_days'),
@@ -144,10 +145,12 @@ def tool_stats_changes_badge_days() -> dict:
         out[kind] = max(floor, min(ceiling, number))
     from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions_candidate_processed_days,
                                                     tool_usage_decisions_error_processed_days,
+                                                    tool_usage_decisions_event_processed_days,
                                                     tool_usage_decisions_proposal_processed_days)
     out['candidate_processed'] = tool_usage_decisions_candidate_processed_days()
     out['proposal_processed'] = tool_usage_decisions_proposal_processed_days()
     out['error_processed'] = tool_usage_decisions_error_processed_days()
+    out['event_processed'] = tool_usage_decisions_event_processed_days()
     return out
 
 

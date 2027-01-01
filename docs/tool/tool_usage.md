@@ -266,7 +266,7 @@ tool_retro_signal d667f8cf
 tool_run      475785b5
 tool_usage    7403e300
 tool_usage_bash dbba3e64
-tool_usage_decisions ce51b29b
+tool_usage_decisions 101f7698
 tool_usage_decisions_store b40a57cc  unverified
 tool_usage_journal f86a4e27
 tool_usage_memory c4fcf739

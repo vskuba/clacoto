@@ -22,7 +22,7 @@ _EVENT_STORE_CACHE = {}
 
 
 def event_store_add(area, level, title, detail='', project='', t=None, source='', id=None,
-                    now=None, journal_path='', subject='', closes=False) -> dict:
+                    now=None, journal_path='', subject='', closes=False, answered=False) -> dict:
     """Validate and append one event note, skipping an id the journal already holds.
 
     Search: add an event note to the journal, store note with source and id, dedupe event note.
@@ -35,13 +35,15 @@ def event_store_add(area, level, title, detail='', project='', t=None, source=''
         journal_path: explicit journal file (tests/service); empty — the journal's own target.
         subject: optional stable subject the event is about.
         closes: whether the event closes the earlier trouble of its subject.
+        answered: whether a person answered the subject.
 
     Returns:
         dict: `{ok, error, id, duplicate}`; `duplicate` true when the id was already stored.
     """
     try:
         payload, error = event_note_check(area, level, title, detail, project, t, source,
-                                          now=now, id=id, subject=subject, closes=closes)
+                                          now=now, id=id, subject=subject, closes=closes,
+                                          answered=answered)
         if error:
             return {'ok': False, 'error': error, 'id': '', 'duplicate': False}
         target = _event_store_target(journal_path)
@@ -57,7 +59,7 @@ def event_store_add(area, level, title, detail='', project='', t=None, source=''
                       'title': payload['title'], 'detail': payload['detail'],
                       'project': payload['project'], 't': payload['t'],
                       'source': payload['source'], 'id': payload['id']}
-            for key in ('subject', 'closes'):
+            for key in ('subject', 'closes', 'answered'):
                 if key in payload:
                     stored[key] = payload[key]
             ok = clacoto_journal_append(

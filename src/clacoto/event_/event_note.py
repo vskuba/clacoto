@@ -37,11 +37,12 @@ EVENT_NOTE_FUTURE_S = 5 * 60
 EVENT_NOTE_ID_CHARS = 80
 EVENT_NOTE_SUBJECT_CHARS = 160
 EVENT_NOTE_FIELDS = ('area', 'level', 'title', 'detail', 'project', 't', 'source', 'id',
-                     'subject', 'closes')
+                     'subject', 'closes', 'answered')
 
 
 def event_note(area, level, title, detail='', project='', t=None, source='', id=None,
-               token_file='', token='', timeout=None, now=None, subject='', closes=False) -> dict:
+               token_file='', token='', timeout=None, now=None, subject='', closes=False,
+               answered=False) -> dict:
     """Add one event note through the API; never throws, answers `{ok, error}`.
 
     Search: add an event note, write one event note, report an event to the Events page,
@@ -60,6 +61,7 @@ def event_note(area, level, title, detail='', project='', t=None, source='', id=
         subject: optional stable one-line fact the event is about (for example
             `job:acme-addon/nightly`); empty means no subject.
         closes: whether this event closes the earlier trouble of its `subject`.
+        answered: whether a person answered the subject (not a job that works again).
         token_file: the caller's token file; empty — the core's own token file.
         token: the caller's plaintext token (for Python callers); empty — read a file/env.
         timeout: seconds to wait for the API; None — 0.3.
@@ -72,7 +74,8 @@ def event_note(area, level, title, detail='', project='', t=None, source='', id=
     try:
         current = time.time() if now is None else float(now)
         payload, error = event_note_check(area, level, title, detail, project, t, source,
-                                          now=current, id=id, subject=subject, closes=closes)
+                                          now=current, id=id, subject=subject, closes=closes,
+                                          answered=answered)
         if error:
             return {'ok': False, 'error': error}
         token_text = _event_note_token(token, token_file)
@@ -84,7 +87,7 @@ def event_note(area, level, title, detail='', project='', t=None, source='', id=
             return {'ok': False, 'error': 'a valid token is required'}
         body = {key: payload[key] for key in
                 ('area', 'level', 'title', 'detail', 'project', 't', 'id')}
-        for key in ('subject', 'closes'):
+        for key in ('subject', 'closes', 'answered'):
             if key in payload:
                 body[key] = payload[key]
         wait = EVENT_NOTE_TIMEOUT_S if timeout is None else float(timeout)
@@ -108,14 +111,15 @@ EVENT_NOTE_CORE_TOKEN_REL = '.local/state/clacoto/token'
 
 
 def event_note_check(area, level, title, detail='', project='', t=None, source='', now=None,
-                     id=None, subject='', closes=False):
+                     id=None, subject='', closes=False, answered=False):
     """Validate and clean one event's fields; return `(payload, error)` with an empty error on success.
 
     Search: validate event note fields, clean event text, check event time area title detail,
     prepare an event note payload.
 
-    The payload carries the contract fields; `subject` and `closes` appear only when the
-    event names a subject or closes one, so an old sender keeps the exact old payload.
+    The payload carries the contract fields; `subject`, `closes` and `answered` appear only
+    when the event names a subject, closes one or answers one, so an old sender keeps the
+    exact old payload.
     Control characters are removed and the title and area are folded to one line. `now` is
     for the HTTP door's deterministic time check; empty means the current clock. `id` empty
     means a fresh hex id.
@@ -133,10 +137,13 @@ def event_note_check(area, level, title, detail='', project='', t=None, source='
                    'id': _event_note_id(id)}
         clean_subject = _event_note_subject(subject)
         flag = _event_note_closes(closes)
+        answered_flag = _event_note_answered(answered)
         if clean_subject:
             payload['subject'] = clean_subject
         if flag:
             payload['closes'] = True
+        if answered_flag:
+            payload['answered'] = True
         return payload, ''
     except _EventNoteError as bad:
         return {}, str(bad)
@@ -257,6 +264,13 @@ def _event_note_subject(value):
     return _event_note_optional_text(value, 'subject', EVENT_NOTE_SUBJECT_CHARS, one_line=True)
 
 
+def _event_note_answered(value):
+    """Whether the event answers its subject: only a boolean is accepted."""
+    if not isinstance(value, bool):
+        raise _EventNoteError('answered must be true or false')
+    return value
+
+
 def _event_note_closes(value):
     """Whether an event closes its subject: only a boolean is accepted."""
     if not isinstance(value, bool):
@@ -311,11 +325,12 @@ def _main(argv: list) -> int:
     ap.add_argument('--t', type=float, default=None, help='Unix seconds when it happened')
     ap.add_argument('--subject', default='', help='stable fact this event is about')
     ap.add_argument('--closes', action='store_true', help='close the earlier trouble of the subject')
+    ap.add_argument('--answered', action='store_true', help='a person answered the subject')
     ap.add_argument('--token-file', default='', help='file holding the caller token')
     ns = ap.parse_args(argv)
     result = event_note(ns.area, ns.level, ns.title, detail=ns.detail, project=ns.project,
                         t=ns.t, source=ns.source, token_file=ns.token_file,
-                        subject=ns.subject, closes=ns.closes)
+                        subject=ns.subject, closes=ns.closes, answered=ns.answered)
     if result['ok']:
         print(json.dumps(result, ensure_ascii=False))
         return 0

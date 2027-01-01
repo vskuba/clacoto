@@ -13,6 +13,7 @@ import time
 from datetime import datetime
 
 from clacoto.event_.event_machine import event_machine_oom_cause
+from clacoto.event_.event_note import EVENT_NOTE_SUBJECT_CHARS
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOST_BUCKET, _tool_stats_project_for_cwd,
                                            tool_stats_base_day_key)
 
@@ -35,13 +36,18 @@ def event_page_collect(journal: list, data: dict, items: dict, bucket_key=None,
     `bucket_key` — an optional epoch→key callable overriding the day bucket (the rolling-24 h
     pass passes `tool_stats_base_hour_key`); default: the local day key. `closings` is the
     all-time event.note rows used to close earlier bad/warn rows: a row gets `fixed_at` when
-    its subject has a later event with `closes=true`, even when that closing row is outside
-    the shown days; empty — scan `journal` itself. `items.events` holds at most
-    `EVENT_PAGE_ITEMS_CAP` rows, newest first, each `{t, at, area, level, project, title,
-    detail}` plus `fixed_at` when closed. The hour pass re-runs this on the recent rows, so a
-    row's key is its content: the same event stands as one item in both passes.
+    its subject has a closing event with `closes=true` at or after it, even when that closing
+    row is outside the shown days; empty — scan `journal` itself. A bad/warn row without a
+    subject gets the derived one of `event_page_derived_subject`, so the same lookup closes
+    it. A closing event written as an answer (`answered=true`) makes no row of its own: it
+    only closes. `items.events` holds at most `EVENT_PAGE_ITEMS_CAP` rows, newest first, each
+    `{t, at, area, level, project, title, detail}` plus `fixed_at`, `fixed_note` and
+    `fixed_by` when closed, and `subject` for a bad/warn row. The hour pass re-runs this on
+    the recent rows, so a row's key is its content: the same event stands as one item in both
+    passes.
     """
     _key = bucket_key or tool_stats_base_day_key
+    closings_by_subject = _event_page_closings(journal if closings is None else closings)
     records = []
     note_records = set()
     for event in journal:
@@ -63,13 +69,24 @@ def event_page_collect(journal: list, data: dict, items: dict, bucket_key=None,
                 record['title'], record['detail']) in note_records:
             continue
         records.append(record)
-    closing_times = _event_page_closing_times(journal if closings is None else closings)
+    kept = []
     for rec in records:
-        if rec.get('level') not in ('bad', 'warn') or not rec.get('subject'):
-            continue
-        times = [t for t in closing_times.get(rec['subject'], []) if t > rec['t']]
-        if times:
-            rec['fixed_at'] = min(times)
+        if rec.get('answered'):
+            continue                       # an answer closes only; it is not news of its own
+        if rec.get('level') in ('bad', 'warn'):
+            subject = rec.get('subject') or event_page_derived_subject(
+                rec.get('area'), rec.get('project'), rec.get('title'))
+            if subject:
+                rec['subject'] = subject
+                candidates = [(t, detail, by) for t, detail, by
+                              in closings_by_subject.get(subject, []) if t >= rec['t']]
+                if candidates:
+                    fixed_t, fixed_detail, fixed_by = min(candidates, key=lambda one: one[0])
+                    rec['fixed_at'] = fixed_t
+                    rec['fixed_note'] = fixed_detail
+                    rec['fixed_by'] = fixed_by
+        kept.append(rec)
+    records = kept
     records.sort(key=lambda rec: rec['t'], reverse=True)
     for rec in records:
         _event_page_bucket(rec, data, _key)
@@ -108,6 +125,25 @@ def event_page_record(event: dict) -> dict | None:
     return builder(payload if isinstance(payload, dict) else {}, event)
 
 
+def event_page_derived_subject(area, project, title) -> str:
+    """The subject of a bad/warn row that names none: `row:<area>/<project>/<title>`.
+
+    Search: derived event subject, subject of a row without one, row subject from area
+    project title, close a row without a subject.
+
+    The page and the answer command both build it here, so a closing event written for a
+    derived subject answers exactly the rows that produced it. The result fits
+    `EVENT_NOTE_SUBJECT_CHARS` (the note and API limit), cut from the end — the title —
+    so the area and project that identify the row stay intact.
+    """
+    area = str(area or '')
+    title = str(title or '')
+    if not area or not title:
+        return ''
+    project = str(project or TOOL_STATS_HOST_BUCKET)
+    return f'row:{area}/{project}/{title}'[:EVENT_NOTE_SUBJECT_CHARS]
+
+
 # ── the one table: kind -> function(payload, event) -> record ────────────────────────────────
 
 # Lambdas keep the table above the private row builders (public constants stand before private
@@ -123,8 +159,12 @@ EVENT_PAGE_RECORDS = {
 }
 
 
-def _event_page_closing_times(rows: list) -> dict:
-    """subject -> closing event times from event.note rows with `closes=true`."""
+def _event_page_closings(rows: list) -> dict:
+    """subject -> [(time, detail, by)] of event.note rows with `closes=true`.
+
+    `by` is 'answer' when the closing event was written as an answer (`answered=true`)
+    and 'auto' for an ordinary closing event of a job that works again.
+    """
     out = {}
     for event in rows:
         if not isinstance(event, dict) or event.get('kind') != 'event.note':
@@ -138,7 +178,9 @@ def _event_page_closing_times(rows: list) -> dict:
         record = event_page_record(event)
         if record is None:
             continue
-        out.setdefault(subject, []).append(record['t'])
+        out.setdefault(subject, []).append(
+            (record['t'], str(record.get('detail') or ''),
+             'answer' if record.get('answered') else 'auto'))
     return out
 
 
@@ -282,6 +324,8 @@ def _event_page_note(payload: dict, event: dict) -> dict | None:
         record['subject'] = subject
     if payload.get('closes') is True:
         record['closes'] = True
+    if payload.get('answered') is True:
+        record['answered'] = True
     return record
 
 
@@ -342,8 +386,12 @@ def _event_page_item(rec: dict, items: dict) -> None:
         'at': datetime.fromtimestamp(rec['t']).strftime('%Y-%m-%dT%H:%M'),
         'area': rec['area'], 'level': rec['level'], 'project': rec['project'],
         'title': rec['title'], 'detail': rec['detail']}
+    if rec.get('subject'):
+        row['subject'] = rec['subject']
     if rec.get('fixed_at'):
         row['fixed_at'] = rec['fixed_at']
+        row['fixed_note'] = str(rec.get('fixed_note') or '')
+        row['fixed_by'] = rec.get('fixed_by') or 'auto'
     items.setdefault('events', {})[key] = row
 
 

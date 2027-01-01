@@ -160,6 +160,51 @@ def test_a_monorepo_run_in_a_plugin_folder_is_that_plugin():
     assert rows[0]['repo'] == 'clacoto-gamma' and rows[0]['fixed_t'] == NOW - 2000
 
 
+def _git_repo(tmp_path, name):
+    """A real git repo (and a member folder inside it) for the root-relation tests."""
+    import subprocess
+    root = tmp_path / name
+    root.mkdir(parents=True)
+    (root / 'pkg').mkdir()
+    subprocess.run(['git', 'init', '-q', str(root)], check=True)
+    return root
+
+
+def test_a_member_green_run_fixes_a_failed_run_recorded_from_the_root(tmp_path, monkeypatch):
+    monkeypatch.setattr(tst, '_tool_stats_project_index', lambda root='': {'alpha': 'alpha'})
+    """A full green run inside a member folder fixes a partial failed run from the root."""
+    root = _git_repo(tmp_path, 'alpha-repo')
+    failed = {**_run(NOW - 3000, repo='alpha', failed=1, exitstatus=1, suite='partial',
+                     failing=[{'id': 'pkg/pkg_tests/x_test.py::test_x'}]),
+              'cwd': str(root)}
+    green = {**_run(NOW - 2000, repo='alpha'), 'cwd': str(root / 'pkg')}
+    rows = _remarkable_by_time([failed, green])
+    assert rows[0]['repo'] == 'alpha' and rows[0]['fixed_t'] == NOW - 2000
+
+
+def test_a_root_green_run_fixes_a_failed_run_inside_a_member_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(tst, '_tool_stats_project_index', lambda root='': {'beta': 'beta'})
+    """A full green run at the repository root fixes a failed run inside a member folder."""
+    root = _git_repo(tmp_path, 'beta-repo')
+    failed = {**_run(NOW - 3000, repo='beta', failed=1, exitstatus=1),
+              'cwd': str(root / 'pkg')}
+    green = {**_run(NOW - 2000, repo='beta'), 'cwd': str(root)}
+    rows = _remarkable_by_time([failed, green])
+    assert rows[0]['fixed_t'] == NOW - 2000
+
+
+def test_a_green_run_of_another_repository_never_fixes_a_failed_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(tst, '_tool_stats_project_index', lambda root='': {'gamma': 'gamma', 'delta': 'delta'})
+    """Same root is the relation: a green run of another repository fixes nothing."""
+    first = _git_repo(tmp_path, 'gamma-repo')
+    second = _git_repo(tmp_path, 'delta-repo')
+    failed = {**_run(NOW - 3000, repo='gamma', failed=1, exitstatus=1),
+              'cwd': str(first)}
+    green = {**_run(NOW - 2000, repo='delta'), 'cwd': str(second)}
+    rows = _remarkable_by_time([failed, green])
+    assert rows[0]['fixed_t'] is None
+
+
 def test_many_alternating_runs_keep_their_own_fixing_run():
     """Hundreds of failed and green runs: every failed run takes the green right after it."""
     journal = []
