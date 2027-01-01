@@ -78,7 +78,7 @@ from clacoto.tool_.tool_find import (TOOL_FIND_CYRILLIC, _ru_en_map, _stem,
                                      tool_find_weak)
 from clacoto.tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
 # The command scope of the roots resolution lives in the roots leaf; entering a chain entry opens
-# it once and every nested search joins the same memo (tool_find_roots, module header).
+# it once and every nested search joins the same memo (see `_ROOTS_MEMO` in tool_find_roots).
 from clacoto.tool_.tool_find_roots import _roots_scoped
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
