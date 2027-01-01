@@ -23,7 +23,7 @@ python -m pytest -q src/clacoto/widget_/widget_proof_test.py
 ## 2. The two steps
 
 **Step 1 — the widget.** A hook builds a `Widget` from ready parts (`widget.py`): a `Title`
-with its step marker and label badge, a `Topic` quoted phrase, a `Bar` candidate row with
+with its step marker and label badge, a `Topic` quoted phrase (its `times` above one draws `×2` after it), a `Bar` candidate row with
 percent, name and note, `Span` fragments of a line, `Note`, `Command`, `Text`, `Gap` for a
 blank line and `Break` for a line break. No part carries a colour: `tone` is a word of
 meaning — `good`, `warn`, `bad`, `quiet`, `accent`. A widget without parts prints nothing,
@@ -184,12 +184,12 @@ printed message show the badge in force.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a6ca0fcc
+page          6f637c6f
 hook_event    328253c0  unverified
 hook_event_guide 9be34dd1  unverified
 hook_title    99525091  unverified
 hook_tool_group a9003b9c  unverified
-widget        8989f9e1  unverified
+widget        bb504e87  unverified
 widget_message 91868167  unverified
 widget_plain  246fec95  unverified
 widget_proof  638eb99c  unverified

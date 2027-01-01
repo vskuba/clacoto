@@ -53,10 +53,12 @@ class Topic:
     """A quoted phrase joining the line before it — the search phrase, the query asked.
 
     Drawn in quotes, in the look of the line it joins: a header line prints it in bold
-    white, a line of fragments prints it in the base colour.
+    white, a line of fragments prints it in the base colour. `times` above one is the number
+    of equal blocks this one stands for, drawn as `×2` after the closing quote of a header.
     """
 
     text: str
+    times: int = 1
 
 
 @dataclass(frozen=True)

@@ -603,6 +603,28 @@ def test_choices_ride_additional_context_inside_hook_specific_output(tmp_path):
     assert pending['choices'][0]['run'] == 'cct web_drive_eval'
 
 
+def test_equal_searches_of_one_command_show_once_with_their_number(tmp_path):
+    """Two equal searches are one block with `×2`; another answer to the same query keeps its own block."""
+    def step(name, weight, confidence):
+        one = {'name': name, 'label': name, 'tool': f'pkg.{name}', 'where': f'src/{name}.py',
+               'summary': 'A description.', 'run': f'cct pkg.{name}', 'weight': weight,
+               'confidence': confidence, 'perfect_weight': 15.0}
+        return _step('resize a picture', lexical=name, weight=weight, confidence=confidence,
+                     verdict='weak', choices=[one], shown=[one], ambiguous=False)
+    for number, made in enumerate((step('first_tool', 11.0, 74.0), step('first_tool', 11.0, 74.0),
+                                   step('second_tool', 10.0, 67.0))):
+        _add(_journal(tmp_path), 'resize a picture', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT,
+             steps=[made], search_id=f'sid-{number}')
+
+    said = hook.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
+    human = said['systemMessage']
+
+    assert human.count('"resize a picture"') == 2, human
+    assert human.count('×2') == 1 and human.index('×2') < human.index('second_tool'), human
+    assert human.count('first_tool') == 1 and human.count('second_tool') == 1, human
+    assert said['hookSpecificOutput']['additionalContext'].count('pkg.first_tool') == 1
+
+
 def test_human_hint_hides_paths_commands_and_instruction_while_agent_text_is_byte_identical(tmp_path):
     """The human block names tools and descriptions only; the agent context stays exactly the old compact text."""
     from clacoto.tool_.tool_find_choices import (TOOL_FIND_CHOICES_INSTRUCTION,

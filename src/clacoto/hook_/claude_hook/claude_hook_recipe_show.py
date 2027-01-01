@@ -198,7 +198,9 @@ def claude_hook_recipe_show_widget(payload: dict) -> 'Widget':
     the draw decides it. The widget modules are imported here, not at the top, so a silent
     hook imports no more than before.
     """
-    from clacoto.widget_.widget import Gap, Note, Text, Widget
+    from dataclasses import replace
+
+    from clacoto.widget_.widget import Gap, Note, Topic, Widget
 
     payload = payload or {}
     if payload.get('func'):
@@ -210,12 +212,13 @@ def claude_hook_recipe_show_widget(payload: dict) -> 'Widget':
     width = int(payload.get('width')) if payload.get('width') else _terminal_width()
     parts = [Gap()]
     started = False
-    for record in shown:
-        for block in _widget_record_blocks(record, width):
+    for blocks, times in _widget_merged_blocks([_widget_record_blocks(record, width) for record in shown]):
+        for block in blocks:
             if started:
                 parts.append(Gap())
             started = True
-            parts.extend(block)
+            parts.extend(replace(part, times=times) if times > 1 and isinstance(part, Topic) else part
+                         for part in block)
     total = int(payload.get('total') or len(shown))
     if total > len(shown):
         parts.append(Gap())
@@ -302,6 +305,18 @@ def _widget_rows(value: dict) -> list:
         if isinstance(record, dict):
             rows.extend(one for one in record.get('steps') or [] if isinstance(one, dict))
     return rows
+
+
+def _widget_merged_blocks(found: list) -> list:
+    """Searches that print the same lines, once each with the number of them, in the order of the first one."""
+    merged: list = []
+    for blocks in found:
+        same = next((one for one in merged if blocks and one[0] == blocks), None)
+        if same:
+            same[1] += 1
+        else:
+            merged.append([blocks, 1])
+    return merged
 
 
 def _widget_record_blocks(record: dict, width: int) -> list[list]:
@@ -603,7 +618,7 @@ def _pending_and_context(session: str, shown: list) -> list:
             contexts.append(_record_context(record))
         except Exception:                                   # noqa: BLE001 — a broken layer must not break the show
             continue
-    return contexts
+    return list(dict.fromkeys(contexts))     # equal searches offer the same choices: once is enough
 
 
 def _record_context(record: dict) -> str:

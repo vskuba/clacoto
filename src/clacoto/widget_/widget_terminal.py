@@ -261,7 +261,7 @@ def _render_header(parts: list, color: bool) -> str:
                 if part.label:
                     out.append('  [' + part.label + ']')
             elif isinstance(part, Topic):
-                out.append('  "' + part.text + '"')
+                out.append('  "' + part.text + '"' + (f' ×{part.times}' if part.times > 1 else ''))
         return ''.join(out)
     out = []
     for part in parts:
@@ -275,6 +275,8 @@ def _render_header(parts: list, color: bool) -> str:
                 out.append('  ' + _seg(badge, '[' + part.label + ']'))
         elif isinstance(part, Topic):
             out.append('  ' + _seg(BOLD_WHITE, '"' + part.text + '"'))
+            if part.times > 1:
+                out.append(' ' + _seg(GRAY, f'×{part.times}'))
     return ''.join(out)
 
 
