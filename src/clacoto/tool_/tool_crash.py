@@ -36,7 +36,7 @@ _TOOL_CRASH_LONG_MIN = 24
 _TOOL_CRASH_LONG_RX = re.compile(r'(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/=_-]{24,}(?![A-Za-z0-9+/=_-])')
 # A key-like word: a bare name (`token`, `password`, `key`) or any word ending in one of them
 # (`api_key`, `client_secret`, `accessToken`, `session_id`).
-_TOOL_CRASH_KEY = (r'(?:\b[\w-]*?(?:token|secret|password|passwd|authorization|auth'
+_TOOL_CRASH_KEY = (r'(?:\b[\w-]*?(?:token|secret|password|passphrase|passwd|pass|pwd|authorization|auth'
                    r'|cookie|session|signature|key)(?:[_-]\w*)?\b)')
 # `key=value`, `key: value`, `"key": "value"` — the value is what is masked, the key stays.
 _TOOL_CRASH_KEY_VALUE_RX = re.compile(
@@ -56,11 +56,11 @@ _TOOL_CRASH_CARD_RX = re.compile(r'(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)')
 _TOOL_CRASH_EMAIL_RX = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 _TOOL_CRASH_URL_CRED_RX = re.compile(r'(?P<head>://)(?:[^:\s/@]+(?::[^@\s/]+)?)@')
 _TOOL_CRASH_QUERY_RX = re.compile(r'(?P<head>\?)[^\s\'"]+')
-# A CLI flag carrying a secret: `--password value`, `--token value`, `-p value`.
+# A CLI flag carrying a secret: `--password value`, `--token value`, `-p value`, `-pvalue`, `-pw value`.
 _TOOL_CRASH_FLAG_VALUE_RX = re.compile(
-    r'(?P<head>(?<!\w)--?(?:password|passwd|token|secret|api[-_]?key|auth(?:orization)?|cookie)\s+[\'"]?)'
+    r'(?P<head>(?<!\w)--?(?:password|passphrase|passwd|token|secret|api[-_]?key|auth(?:orization)?|cookie)\s+[\'"]?)'
     r'(?P<value>[^\s\'"]+)', re.IGNORECASE)
-_TOOL_CRASH_P_FLAG_RX = re.compile(r'(?P<head>(?<!\w)-p\s+[\'"]?)(?P<value>[^\s\'"]+)')
+_TOOL_CRASH_P_FLAG_RX = re.compile(r'(?P<head>(?<![\w-])(?:-pw\s+|-p\s+|-p(?=[^\s=]))[\'"]?)(?P<value>[^\s\'"]+)')
 # SQL text may carry data or credentials; the whole statement goes when it looks like SQL.
 _TOOL_CRASH_SQL_RX = re.compile(
     r'''(?i)['"]?\b(?:select\s+.+?\s+from|insert\s+into|update\s+\S+\s+set|delete\s+from'''

@@ -141,6 +141,15 @@ def test_error_never_throws_on_a_junk_exception():
     assert error['type'] == 'ValueError' and error['text']
 
 
+def test_a_password_glued_to_its_flag_or_named_pass_is_hidden():
+    """`-psecret`, `-pw secret` and `SMTP_PASS=secret` reach the journal without the secret."""
+    for argv in (['mysql', '-phunter2', '-u', 'root'], ['plink', '-pw', 'hunter2'], ['SMTP_PASS=hunter2'],
+                 ['DB_PWD=hunter2'], ['--passphrase', 'hunter2']):
+        text = tool_crash_args(argv)
+        assert 'hunter2' not in text and '***' in text, text
+    assert tool_crash_args(['--', 'python', '-m', 'pytest', '-q']) == '-- python -m pytest -q'
+
+
 def test_args_are_one_masked_line_cut_after_masking():
     """Failed-run arguments keep no secret: flags, tokens, URLs, SQL and home all go."""
     sql = 'SELECT password FROM users WHERE name = "bob"'
