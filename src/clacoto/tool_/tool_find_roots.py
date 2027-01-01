@@ -24,8 +24,11 @@ collection is one search root labelled `[<name> <version>]`; the discovery is th
 taken once per process — the cache is `TOOL_FIND_ROOTS_SCAN`, a plain dict: whoever clears it
 clears the same object for the hub and for these consumers.
 """
+import contextlib
+import contextvars
 import os
-from functools import lru_cache
+
+from functools import lru_cache, wraps
 from pathlib import Path
 
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_DIR,
@@ -43,6 +46,60 @@ TOOL_FIND_ROOTS_SCAN: dict[str, list[dict]] = {}
 # second entry-point discovery in the same run.
 _EXTENSION_ROWS_CACHE: tuple = ()
 _EXTENSION_ROWS_SOURCE = None
+
+# The memo of one command: `{'roots': {key: (bases, skipped)}, 'scan': {key: records}}`. The
+# search calls `tool_find_roots` many times per command — the ranking, the memory read, the
+# penalties, the recipes, the map, the chain text — and inside a scope they all receive the
+# same resolved `(bases, skipped)`: one resolution per arguments + cwd + `TOOL_FIND_ROOTS`,
+# one inventory load per root, the lists shared, never re-derived. The context variable is the
+# lifetime itself — `tool_find_roots_scope` opens it at a command entry, empty by default —
+# so the scope lives for ONE command, not for the life of the process: a long-lived consumer
+# (an API service, a hooks worker, a report build, a test run) entering each search sees an
+# edited, added or removed tool file at the next one, because the next scope re-calls
+# `tool_catalog`, which re-checks the tree by its `stat` marks. Outside any scope nothing here
+# is remembered; only the shared `TOOL_FIND_ROOTS_SCAN` applies, as it always did. Because the
+# resolved lists are shared within the scope, consumers read them as they are: no record and
+# no list of a base is changed in place (the scorer copies records before marking them — see
+# `_tool_find_prepare`). Threads and asyncio requests start in their own context, which is
+# what keeps parallel searches from sharing a half-built memo.
+_ROOTS_MEMO = contextvars.ContextVar('tool_find_roots_memo', default=None)
+
+
+@contextlib.contextmanager
+def _tool_find_roots_scope():
+    """Open (or join) the roots memo of one command; the outermost entry owns its lifetime."""
+    if _ROOTS_MEMO.get() is not None:
+        yield
+        return
+    token = _ROOTS_MEMO.set({'roots': {}, 'scan': {}})
+    try:
+        yield
+    finally:
+        _ROOTS_MEMO.reset(token)
+
+
+def _roots_scoped(fn):
+    """Run a search entry with the command's roots memo open: nested entries join the outer one."""
+    @wraps(fn)
+    def _wrapped(*args, **kwargs):
+        with _tool_find_roots_scope():
+            return fn(*args, **kwargs)
+    return _wrapped
+
+
+def _tool_find_roots_memo_key(extra, root) -> tuple:
+    """What a roots resolution depends on besides its arguments: the folder and the env it reads."""
+    items = [extra] if isinstance(extra, (str, Path)) else list(extra or [])
+    given = tuple(str(item) for item in items if str(item).strip())
+    return (given, str(root or ''), os.getcwd(), os.environ.get(TOOL_FIND_ROOTS_ENV, ''))
+
+
+# The public door of the command scope for the consumers that run many searches in one process
+# (an API service, a hooks worker, a report build): wrap each search request with it, and the
+# request resolves the roots once while the next request sees the edited tree again. The alias
+# is a name binding, not a `def` — the catalog indexes functions, not aliases, so the corpus
+# of the search (and every ranking) stays exactly as it was.
+tool_find_roots_scope = _tool_find_roots_scope
 
 
 def tool_find_roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
@@ -66,6 +123,16 @@ Search: search roots of a project, which folders the search looks at, resolve th
         (bases, skipped): bases — `{base, tag, default, records}` in ranking order; skipped —
         the paths of the skipped **given** project roots.
     """
+    # One command, one resolution: the same arguments from the same folder with the same env
+    # give the same lists to everyone (`_tool_find_roots_scope` owns the lifetime; outside a
+    # scope nothing is remembered and every call resolves, as it always did).
+    memo = _ROOTS_MEMO.get()
+    memo_key = None
+    if memo is not None:
+        memo_key = _tool_find_roots_memo_key(extra, root)
+        got = memo['roots'].get(memo_key)
+        if got is not None:
+            return got
     default = Path(root) if root else TOOL_CATALOG_ROOT
     if isinstance(extra, (str, Path)):  # one root as a string must not break apart character by character
         extra = [extra]
@@ -138,7 +205,10 @@ Search: search roots of a project, which folders the search looks at, resolve th
     bases.sort(key=lambda item: item['default'])
     _layers(bases, Path(default).resolve())
 
-    return bases, skipped
+    result = (bases, skipped)
+    if memo is not None:
+        memo['roots'][memo_key] = result
+    return result
 
 
 def tool_find_roots_layer_text(layer: dict) -> str:
@@ -191,9 +261,20 @@ Search: inventory of one root once per run, cached tool catalog scan, roots scan
     if not base.is_dir():
         return []
     key = str(base) if not package else f'{base}\0{package}'
-    if key not in TOOL_FIND_ROOTS_SCAN:
-        TOOL_FIND_ROOTS_SCAN[key] = tool_catalog(base, package=package)
-    return TOOL_FIND_ROOTS_SCAN[key]
+    # Inside a command the inventory lives with the roots memo: the next command re-calls
+    # `tool_catalog`, which re-checks the tree by its `stat` marks and sees an edited, added
+    # or removed file. Outside one the shared process dict applies, as before — consumers
+    # that clear `TOOL_FIND_ROOTS_SCAN` clear the same object the hub reads.
+    memo = _ROOTS_MEMO.get()
+    table = TOOL_FIND_ROOTS_SCAN if memo is None else memo['scan']
+    if key not in table:
+        records = tool_catalog(base, package=package)
+        table[key] = records
+        if table is not TOOL_FIND_ROOTS_SCAN:
+            # write-through: consumers that stand outside the scope (the stats report) keep
+            # finding the warmed inventory; the scope itself never reads these entries back
+            TOOL_FIND_ROOTS_SCAN[key] = records
+    return table[key]
 
 
 def tool_find_roots_auto() -> list[Path]:
