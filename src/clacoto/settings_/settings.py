@@ -137,6 +137,18 @@ SETTINGS = (
                        'is forgotten, and the offer may come back.',
                   tab='search', group='candidates', order=180,
                   owner='tool_/tool_loop_answer.py'),
+    ConfigSetting(key='badges.candidate_processed_days', label='Processed candidate is shown for',
+                  kind='int', default=7, bounds=(1, 90), unit='days', short='Processed shown for',
+                  help='An answered candidate stays in the Candidates table for this many days, '
+                       'the day of the answer included, then leaves. A higher number keeps it longer.',
+                  tab='search', group='candidates', order=185,
+                  owner='tool_/tool_usage_decisions.py'),
+    ConfigSetting(key='badges.proposal_processed_days', label='Processed proposal is shown for',
+                  kind='int', default=7, bounds=(1, 90), unit='days', short='Processed shown for',
+                  help='An answered proposal stays in the Proposals table for this many days, '
+                       'the day of the answer included, then leaves. A higher number keeps it longer.',
+                  tab='retro', group='proposals', order=25,
+                  owner='tool_/tool_usage_decisions.py'),
     ConfigSetting(key='badges.new_days', label='Tool is new for',
                   kind='int', default=7, bounds=(1, 365), unit='days', short='New for',
                   help='A new tool carries the badge "new" for this many days, the first day '
