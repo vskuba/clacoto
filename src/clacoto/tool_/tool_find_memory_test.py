@@ -36,6 +36,16 @@ def proj(tmp_path, monkeypatch):
     return tmp_path
 
 
+@pytest.fixture(autouse=True)
+def event_notes(monkeypatch):
+    """Capture core event notes so no test touches the real token or outbox."""
+    notes = []
+    import clacoto.event_.event_note as event_note_mod
+    monkeypatch.setattr(event_note_mod, 'event_note',
+                        lambda *a, **k: notes.append((a, k)) or {'ok': True, 'error': ''})
+    return notes
+
+
 # ── L1 memory read ──
 
 
@@ -60,7 +70,7 @@ def test_trusted_record_prints_the_learned_block_first(proj):
     assert 'Do:' in body and 'Look:' in body and 'Avoid:' in body and 'Guard:' in body
 
 
-def test_stale_record_is_forgotten_not_learned(proj):
+def test_stale_record_is_forgotten_not_learned(proj, event_notes):
     """A trusted record whose Do tool is gone: not shown, and forgotten with its local state."""
     query = 'find a tool by intent in words'
     intent = outcome_intent_id(query)
@@ -72,6 +82,11 @@ def test_stale_record_is_forgotten_not_learned(proj):
                    for line in mem.tool_find_memory_lines(read))
     assert store.outcome_store_trusted_one(proj, intent) is None
     assert store.outcome_store_local_load(proj, intent) is None
+    assert len(event_notes) == 1
+    args, kwargs = event_notes[0]
+    assert args == ('Memory', 'info',
+                    f'Search memory: "{query}" forgotten, its tool tool_.no_such_module_xyz is gone')
+    assert kwargs == {'project': proj.name}
 
 
 def test_stale_record_is_kept_by_an_explicit_root_search(proj, monkeypatch):

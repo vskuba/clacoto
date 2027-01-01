@@ -45,7 +45,18 @@ def proj(tmp_path, monkeypatch):
     monkeypatch.setenv(mem.TOOL_FIND_CACHE_DIR_ENV, str(tmp_path / 'find-cache'))
     monkeypatch.delenv(mem.TOOL_FIND_MEMORY_ENV, raising=False)
     monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    monkeypatch.delenv('TOOL_USAGE_SYNTHETIC', raising=False)
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def event_notes(monkeypatch):
+    """Capture core event notes so no test touches the real token or outbox."""
+    notes = []
+    import clacoto.event_.event_note as event_note_mod
+    monkeypatch.setattr(event_note_mod, 'event_note',
+                        lambda *a, **k: notes.append((a, k)) or {'ok': True, 'error': ''})
+    return notes
 
 
 # ── the Avoid parser ──
@@ -485,7 +496,8 @@ def test_forget_without_a_store(tmp_path, monkeypatch):
     assert out['ok'] is False and 'no memory store' in out['message']
 
 
-def test_forget_gone_removes_the_record_local_state_and_pool_mirror(proj, monkeypatch):
+def test_forget_gone_removes_the_record_local_state_and_pool_mirror(proj, monkeypatch,
+                                                                     event_notes):
     """A gone Do tool forgets the record, its local state and its universal pool mirror."""
     from clacoto.tool_.outcome import outcome_match
     query = 'fuzzle the gone tool widget'
@@ -504,6 +516,11 @@ def test_forget_gone_removes_the_record_local_state_and_pool_mirror(proj, monkey
     assert store.outcome_store_trusted_one(proj, intent) is None
     assert store.outcome_store_local_load(proj, intent) is None
     assert not (pool / f'{intent}.json').exists()
+    assert len(event_notes) == 1
+    args, kwargs = event_notes[0]
+    assert args == ('Memory', 'info',
+                    f'Search memory: "{query}" forgotten, its tool gone_.gone_tool is gone')
+    assert kwargs == {'project': proj.name}
 
 
 def test_forget_gone_keeps_a_record_whose_tool_exists(proj):

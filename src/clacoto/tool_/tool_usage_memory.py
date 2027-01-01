@@ -430,7 +430,39 @@ def tool_usage_memory_forget_gone(root=None, core_records=None) -> list:
         if not result.get('ok'):
             continue                         # another search just forgot it, or the store moved
         out.append({'intent': intent, 'outcome': record.outcome, 'gone': list(gone)})
+        _tool_usage_memory_gone_event(root, record, gone)
     return out
+
+
+def _tool_usage_memory_gone_title(record, gone) -> str:
+    """The event title for one forgotten record: the need, then the gone Do module(s)."""
+    need = ''
+    for query in getattr(record, 'queries', None) or ():
+        if str(query).strip():
+            need = str(query).strip()
+            break
+    if not need:
+        need = str(getattr(record, 'outcome', '') or '').strip()
+    tools = ', '.join(str(one) for one in gone if str(one)) or 'unknown'
+    prefix, suffix = 'Search memory: "', f'" forgotten, its tool {tools} is gone'
+    room = 200 - len(prefix) - len(suffix)
+    if room < 1:
+        tools = str(gone[0]) if gone else 'unknown'
+        suffix = f'" forgotten, its tool {tools} is gone'
+        room = 200 - len(prefix) - len(suffix)
+    if room < 1:
+        return f'Search memory: record forgotten, its tool {tools} is gone'[:200]
+    return prefix + need[:room] + suffix
+
+
+def _tool_usage_memory_gone_event(root, record, gone) -> None:
+    """One info event in the core event journal for a record this run really forgot."""
+    try:
+        from clacoto.event_.event_note import event_note  # noqa: PLC0415
+        event_note('Memory', 'info', _tool_usage_memory_gone_title(record, gone),
+                   project=Path(root).name)
+    except Exception:                        # noqa: BLE001 — an event fault never blocks forgetting
+        pass
 
 
 def _tool_usage_memory_catalog_bases(root, core_records=None, start=None):

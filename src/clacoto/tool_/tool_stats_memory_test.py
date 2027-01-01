@@ -158,6 +158,12 @@ def test_machine_wide_refresh_forgets_gone_records_before_rows(tmp_path, only_te
     assert tool_stats_memory_collect([], str(proj), items, forget_gone=True) == 0
     assert store.outcome_store_trusted_one(proj, intent) is None
     assert items['memory'] == {}
+    assert len(notes) == 1
+    (args, kwargs), = notes
+    assert args[0:2] == ('Memory', 'info')
+    assert args[2] == ('Search memory: "send a notification" forgotten, '
+                       'its tool tool_.notify.notify_send is gone')
+    assert kwargs == {'project': 'gone'}
 
 
 def test_filtered_read_keeps_the_store_read_only(tmp_path, only_temp_roots):
