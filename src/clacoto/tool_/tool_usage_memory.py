@@ -38,7 +38,8 @@ import re
 from pathlib import Path
 
 from clacoto.tool_.outcome.outcome import (OUTCOME_PLACEHOLDER, OutcomeRecord,
-                                           outcome_lint, outcome_phrase, outcome_placeholders)
+                                           outcome_lint, outcome_phrase, outcome_placeholders,
+                                           outcome_stale_tools_all)
 from clacoto.tool_.outcome.outcome_store import (outcome_store_dirs, outcome_store_local_drop,
                                                  outcome_store_local_list, outcome_store_local_load,
                                                  outcome_store_trusted_drop, outcome_store_trusted_load,
@@ -372,6 +373,182 @@ def tool_usage_memory_forget(intent, root=None) -> dict:
         return out
     outcome_store_local_drop(root, intent)      # the pattern is gone; a stale local file is harmless
     out.update(ok=True, message=f'forgot memory record {intent}', path=str(path))
+    return out
+
+
+def tool_usage_memory_forget_gone(root=None, core_records=None) -> list:
+    """Forget trusted records whose Do names a tool module gone from the whole catalog.
+
+    Search: forget stale memory records, remove records whose Do tool is gone, clean up gone tools
+
+    A trusted record is stale when a module in its Do steps exists in no default root of the
+    store's project: the project's own tools (the main checkout and a linked worktree of the
+    same repository), installed add-ons, every universal collection and the core. The stale
+    record is removed through `tool_usage_memory_forget`, so its machine-local state and the
+    universal pool mirror go with it; nothing is marked for re-learning.
+
+    The catalogue is all-or-nothing: a missing, unreadable or empty root that should carry
+    tools (a broken or half-installed environment) forgets nothing this run. A probe or bench
+    run never forgets anything.
+
+    Args:
+        root: the project root; None — resolved by the store (the main checkout of cwd).
+        core_records: the core catalog already scanned by a report build; None — read it here.
+
+    Returns:
+        list[dict]: `{intent, outcome, gone}` for every record really forgotten, oldest intent
+        first; an empty list when there is no store or the catalogue is incomplete.
+    """
+    from clacoto.tool_.tool_usage import tool_usage_is_probe
+
+    if tool_usage_is_probe():
+        return []
+    start = root
+    dirs = outcome_store_dirs(root)
+    if dirs is None:
+        return []
+    root = dirs[0]
+    bases = _tool_usage_memory_catalog_bases(root, core_records, start)
+    if bases is None:
+        return []
+    stored = outcome_store_trusted_load(root)
+    if not stored:
+        return []
+    intents, records = [], []
+    for intent, data in sorted(stored.items()):
+        try:
+            records.append(OutcomeRecord.from_dict(data))
+        except Exception:                    # noqa: BLE001 — a broken record is not a forget target
+            continue
+        intents.append(intent)
+    gone_all = outcome_stale_tools_all(records, bases)
+    out = []
+    for intent, record, gone in zip(intents, records, gone_all):
+        if not gone:
+            continue
+        result = tool_usage_memory_forget(intent, root)
+        if not result.get('ok'):
+            continue                         # another search just forgot it, or the store moved
+        out.append({'intent': intent, 'outcome': record.outcome, 'gone': list(gone)})
+    return out
+
+
+def _tool_usage_memory_catalog_bases(root, core_records=None, start=None):
+    """The whole default catalogue of a project's store; None when a root is broken.
+
+    Search: whole memory catalogue, default roots for a stale check, project catalogue once
+
+    The project's own tool roots are read from its main checkout and from the current linked
+    worktree of the same repository, so a branch without a newer tool never wipes a record the
+    main checkout still proves. Extensions, every collection (the default universal collection
+    included) and the core are expected to exist and to yield tools; a missing, unreadable or
+    empty one answers None — the caller must forget nothing.
+    """
+    from clacoto.project.project import clacoto_tool_dirs
+    from clacoto.tool_.tool_collections import (TOOL_COLLECTIONS_DEFAULT_NAME, tool_collections)
+    from clacoto.tool_.tool_find_roots import (TOOL_CATALOG_ROOT, tool_find_roots_extension_rows,
+                                               tool_find_roots_has_namespaces, tool_find_roots_scan)
+
+    rows, seen = [], set()
+
+    def add(base, package=''):
+        try:
+            path = Path(base).resolve()
+        except (OSError, TypeError, ValueError):
+            return False
+        if not path.is_dir() or not os.access(str(path), os.R_OK | os.X_OK):
+            return False
+        key = str(path)
+        if key not in seen:
+            seen.add(key)
+            rows.append((path, package, key))
+        return True
+
+    try:
+        checkouts = _tool_usage_memory_checkouts(root, start)
+        for checkout in checkouts:
+            for folder in clacoto_tool_dirs(checkout):
+                try:
+                    if not tool_find_roots_has_namespaces(Path(folder)):
+                        continue
+                except OSError:
+                    return None
+                if not add(folder):
+                    return None
+        extension_rows = tool_find_roots_extension_rows()
+        for base, _name in extension_rows or ():
+            if not add(base):
+                return None
+        collections = tool_collections()
+        if not any(isinstance(one, dict)
+                   and str(one.get('name') or '') == TOOL_COLLECTIONS_DEFAULT_NAME
+                   for one in collections or ()):
+            return None
+        for collection in collections:
+            if not isinstance(collection, dict) or not add(collection.get('root'),
+                                                           str(collection.get('package') or '')):
+                return None
+        if not add(TOOL_CATALOG_ROOT):
+            return None
+    except Exception:                        # noqa: BLE001 — a broken environment: forget nothing
+        return None
+
+    core_key = str(Path(TOOL_CATALOG_ROOT).resolve())
+    bases = []
+    for path, package, key in rows:
+        try:
+            if key == core_key and core_records is not None:
+                records = list(core_records)
+            else:
+                records = tool_find_roots_scan(path, package=package)
+        except Exception:                    # noqa: BLE001 — unreadable root: forget nothing
+            return None
+        if not isinstance(records, list) or not records:
+            return None
+        bases.append({'base': path, 'tag': '', 'default': False, 'records': records,
+                      'package': package})
+    return bases
+
+
+def _tool_usage_memory_checkouts(root, start=None) -> list:
+    """The main checkout plus the current linked worktree, when both share this store.
+
+    Search: memory catalogue checkouts, main checkout and linked worktree roots.
+    """
+    from clacoto.tool_.recipe.tool_recipe_files import tool_recipe_files_root_of
+    from clacoto.tool_.tool_find_roots import tool_find_roots_git_toplevel
+
+    main_root = Path(root).resolve()
+    out = []
+
+    def add(path):
+        try:
+            resolved = Path(path).resolve()
+        except (OSError, TypeError, ValueError):
+            return
+        if resolved not in out:
+            out.append(resolved)
+
+    def same_store(path):
+        try:
+            return Path(tool_recipe_files_root_of(Path(path))).resolve() == main_root
+        except Exception:                    # noqa: BLE001 — an unresolvable path is not this store
+            return False
+
+    add(main_root)
+    starts = [Path.cwd()]
+    if start is not None:
+        try:
+            starts.append(Path(start))
+        except (OSError, TypeError, ValueError):
+            pass
+    for one in starts:
+        try:
+            top = tool_find_roots_git_toplevel(one)
+        except Exception:                    # noqa: BLE001 — no git: the main root already counts
+            top = None
+        if top is not None and same_store(top):
+            add(top)
     return out
 
 

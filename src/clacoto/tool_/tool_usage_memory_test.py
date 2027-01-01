@@ -485,6 +485,152 @@ def test_forget_without_a_store(tmp_path, monkeypatch):
     assert out['ok'] is False and 'no memory store' in out['message']
 
 
+def test_forget_gone_removes_the_record_local_state_and_pool_mirror(proj, monkeypatch):
+    """A gone Do tool forgets the record, its local state and its universal pool mirror."""
+    from clacoto.tool_.outcome import outcome_match
+    query = 'fuzzle the gone tool widget'
+    intent = outcome_intent_id(query)
+    monkeypatch.setattr(outcome_match, 'outcome_match_shareable', lambda record: True)
+    monkeypatch.setattr(outcome_match, 'outcome_match_pool_root_allowed', lambda root: True)
+    pool = proj / 'pool'
+    monkeypatch.setenv(outcome_match.OUTCOME_MATCH_POOL_ENV, str(pool))
+    store.outcome_store_trusted_save(proj, intent, _record(
+        do='cct gone_.gone_tool "<query>"', queries=[query]))
+    store.outcome_store_local_save(proj, intent, {'repeats': 2, 'redundant': True})
+    assert (pool / f'{intent}.json').is_file()
+    out = um.tool_usage_memory_forget_gone(proj)
+    assert out == [{'intent': intent, 'outcome': 'Render the widget carousel',
+                    'gone': ['gone_.gone_tool']}]
+    assert store.outcome_store_trusted_one(proj, intent) is None
+    assert store.outcome_store_local_load(proj, intent) is None
+    assert not (pool / f'{intent}.json').exists()
+
+
+def test_forget_gone_keeps_a_record_whose_tool_exists(proj):
+    """A fresh record is untouched: no write, no local state dropped."""
+    intent = outcome_intent_id('render a widget by name')
+    store.outcome_store_trusted_save(proj, intent, _record())
+    store.outcome_store_local_save(proj, intent, {'repeats': 2})
+    assert um.tool_usage_memory_forget_gone(proj) == []
+    assert store.outcome_store_trusted_one(proj, intent) is not None
+    assert store.outcome_store_local_load(proj, intent) == {'repeats': 2}
+
+
+def test_forget_gone_drops_a_record_with_one_gone_of_two_do_steps(proj):
+    """One gone Do step makes the whole record stale, even with another live step."""
+    query = 'fuzzle the mixed steps widget'
+    intent = outcome_intent_id(query)
+    record = OutcomeRecord(outcome='Render the widget carousel', kind='tool',
+                           do=['cct acme_.acme_widget "<query>"',
+                               'cct gone_.gone_tool "<query>"'],
+                           queries=[query])
+    store.outcome_store_trusted_save(proj, intent, record)
+    out = um.tool_usage_memory_forget_gone(proj)
+    assert [one['intent'] for one in out] == [intent]
+    assert out[0]['gone'] == ['gone_.gone_tool']
+    assert store.outcome_store_trusted_one(proj, intent) is None
+
+
+def test_forget_gone_refuses_when_the_core_catalogue_is_empty(proj, monkeypatch):
+    """A core root with no tools is a broken environment: forget nothing."""
+    query = 'fuzzle the broken core widget'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record(
+        do='cct gone_.gone_tool "<query>"', queries=[query]))
+    empty = proj / 'empty-core'
+    empty.mkdir()
+    monkeypatch.setattr(roots, 'TOOL_CATALOG_ROOT', empty)
+    assert um.tool_usage_memory_forget_gone(proj) == []
+    assert store.outcome_store_trusted_one(proj, intent) is not None
+
+
+def test_forget_gone_refuses_without_the_universal_collection(proj, monkeypatch):
+    """The universal tools are part of the whole catalogue: their absence aborts the run."""
+    import clacoto.tool_.tool_collections as collections
+    query = 'fuzzle the missing universal widget'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record(
+        do='cct gone_.gone_tool "<query>"', queries=[query]))
+    monkeypatch.setattr(collections, 'tool_collections', lambda: [])
+    assert um.tool_usage_memory_forget_gone(proj) == []
+    assert store.outcome_store_trusted_one(proj, intent) is not None
+
+
+def test_forget_gone_refuses_when_an_extension_root_is_missing(proj, monkeypatch):
+    """A declared extension root that is missing is a broken environment: forget nothing."""
+    query = 'fuzzle the broken extension widget'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record(
+        do='cct gone_.gone_tool "<query>"', queries=[query]))
+    missing = proj / 'missing-extension'
+    monkeypatch.setattr(roots, 'tool_find_roots_extension_rows',
+                        lambda: [(missing, 'acme-addon')])
+    assert um.tool_usage_memory_forget_gone(proj) == []
+    assert store.outcome_store_trusted_one(proj, intent) is not None
+
+
+def test_forget_gone_refuses_when_a_project_root_yields_no_tools(proj):
+    """A project tool root with a namespace that scans empty is a broken root: forget nothing."""
+    query = 'fuzzle the empty project widget'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record(
+        do='cct gone_.gone_tool "<query>"', queries=[query]))
+    empty = proj / '.clacoto' / 'tools' / 'empty_'
+    empty.mkdir(parents=True)
+    assert um.tool_usage_memory_forget_gone(proj) == []
+    assert store.outcome_store_trusted_one(proj, intent) is not None
+
+
+def test_forget_gone_never_runs_in_a_probe(proj, monkeypatch):
+    """A probe run forgets nothing, even with a valid stale record."""
+    query = 'fuzzle the probe widget'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record(
+        do='cct gone_.gone_tool "<query>"', queries=[query]))
+    monkeypatch.setenv('CLACOTO_USAGE_PROBE', '1')
+    assert um.tool_usage_memory_forget_gone(proj) == []
+    assert store.outcome_store_trusted_one(proj, intent) is not None
+
+
+def test_forget_gone_keeps_a_record_proven_by_the_main_checkout_from_a_worktree(tmp_path, monkeypatch):
+    """A linked worktree branch without a newer tool never wipes the main checkout's record."""
+    import subprocess
+    from clacoto.tool_.outcome import outcome_match
+    repo = tmp_path / 'main-repo'
+    (repo / '.clacoto' / 'memory' / 'local').mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv('TOOL_FIND_ROOTS', raising=False)
+    core = tmp_path / 'core'
+    (core / 'core_').mkdir(parents=True)
+    (core / 'core_' / 'core_tool.py').write_text(
+        'def core_tool():\n'
+        '    """Do the core work.\n\n    Search: do core work."""\n',
+        encoding='utf-8')
+    monkeypatch.setattr(roots, 'TOOL_CATALOG_ROOT', core)
+    monkeypatch.setattr(outcome_match, 'outcome_match_pool_root_allowed', lambda root: False)
+    git = ['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com']
+    subprocess.run(git + ['init', '-q', str(repo)], check=True)
+    # The branch starts without the main checkout's later tool.
+    subprocess.run(git + ['-C', str(repo), 'add', '.clacoto'], check=True)
+    subprocess.run(git + ['-C', str(repo), 'commit', '--allow-empty', '-qm', 'store'],
+                   check=True)
+    worktree = tmp_path / 'branch-wt'
+    subprocess.run(git + ['-C', str(repo), 'worktree', 'add', '-q', '-b', 'feature',
+                          str(worktree)], check=True)
+    (repo / 'src' / 'new_').mkdir(parents=True)
+    (repo / 'src' / 'new_' / 'new_tool.py').write_text(
+        'def new_tool():\n'
+        '    """Do the new work.\n\n    Search: do new work."""\n',
+        encoding='utf-8')
+    query = 'fuzzle the main checkout widget'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(repo, intent, _record(
+        do='cct new_.new_tool "<query>"', queries=[query]))
+    monkeypatch.chdir(worktree)
+    assert um.tool_usage_memory_forget_gone(worktree) == []
+    assert store.outcome_store_trusted_one(repo, intent) is not None
+
+
 def test_edit_replaces_the_phrase_and_keeps_the_steps(proj):
     """Edit writes the new Outcome phrase; Kind, Do and the query keys stay as they were."""
     query = 'fuzzle the quokka widget'

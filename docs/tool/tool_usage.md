@@ -248,7 +248,7 @@ tool_usage_bash dbba3e64
 tool_usage_decisions 37b79556
 tool_usage_decisions_store b40a57cc  unverified
 tool_usage_journal f86a4e27
-tool_usage_memory 27d81072
+tool_usage_memory c4fcf739
 tool_usage_sections 4ab0ce24
 tool_usage_session 47f46cf5
 tool_usage_weak 5bd4c7d7
