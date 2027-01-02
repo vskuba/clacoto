@@ -123,7 +123,9 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 180
-TOOL_STATS_MODEL_VERSION = 70  # 70: `meta.human_decisions` carries every open human question
+TOOL_STATS_MODEL_VERSION = 71  # 71: the hooks section's `hook_last` carries the newest slow
+                               #     and not-followed epoch time per hook in every day x project
+                               #     cell; 70: `meta.human_decisions` carries every open human question
                                #     plus answered ones of the last 90 days;
                                # 69: `meta.row_answers` carries the newest answered
                                #     `event.note` per `overview:` subject (kept 90 days);
