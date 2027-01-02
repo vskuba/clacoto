@@ -178,6 +178,9 @@ TESTS_MEMORY_MIB_DEFAULT = 200.0
 TESTS_RUN_HEAVY = 200
 # The peak sampler's tick: about half a second, only while a test runs.
 TESTS_HEAVY_SAMPLE_S = 0.5
+# How far back a run looks for the tests that were heavy before: runs of the repo, journal bytes.
+TESTS_HEAVY_PREVIOUS_RUNS = 20
+TESTS_HEAVY_JOURNAL_TAIL = 4 * 1024 * 1024
 # Env prefixes of plugin options a console carries — dropped for every test (the console guard).
 CLACOTO_CONSOLE_PLUGIN_PREFIXES = ('CLAUDE_PLUGIN_OPTION_', 'CLACOTO_PLUGIN_')
 
@@ -1160,14 +1163,15 @@ def _clacoto_tests_heavy(stats, peaks, slow_seconds, memory_mib, previous_ids=()
 
 
 def _clacoto_tests_previous_heavy(config, repo_name='') -> tuple:
-    """The heavy ids of the last `tests.run` of this repo in the journal; empty when none is known.
+    """The test ids the last runs of this repo named as heavy; empty when none is known.
 
     Search: previous heavy ids journal tail, heavy_below last known heavy.
 
-    The last 64 KiB of the journal is read backwards to the newest `tests.run` of the repo: its
-    `heavy` ids, or its `slowest` ids for a row written before `heavy` existed. Failure-soft —
-    a missing or unreadable journal simply means no previous heavy ones are known, and the run
-    names only its own heavy tests.
+    The tail of the journal is read backwards over the newest `TESTS_HEAVY_PREVIOUS_RUNS` runs of
+    the repo, not only the last one: a partial run between two full ones names other tests, and a
+    repaired test must be seen below the limits several times before its median leaves the table.
+    Ids come from `heavy` and `heavy_below`; a row written before `heavy` existed gives its
+    `slowest`. Failure-soft: an unreadable journal means no previous heavy ones are known.
     """
     try:
         home = getattr(config, '_clacoto_tests_home', None)
@@ -1181,27 +1185,31 @@ def _clacoto_tests_previous_heavy(config, repo_name='') -> tuple:
         else:
             path = Path(home) / '.cache' / 'clacoto' / 'journal' / 'events.jsonl'
         with open(path, 'rb') as handle:
-            handle.seek(max(0, handle.seek(0, 2) - 65536))
+            handle.seek(max(0, handle.seek(0, 2) - TESTS_HEAVY_JOURNAL_TAIL))
             lines = handle.read().decode('utf-8', errors='ignore').splitlines()
     except OSError:
         return ()
+    ids, runs = {}, 0
     for line in reversed(lines):
+        if '"tests.run"' not in line:
+            continue
         try:
             event = json.loads(line)
         except ValueError:
             continue
-        if event.get('kind') != 'tests.run' or not isinstance(event.get('payload'), dict):
+        payload = event.get('payload') if isinstance(event, dict) else None
+        if event.get('kind') != 'tests.run' or not isinstance(payload, dict):
             continue
-        payload = event['payload']
         if repo_name and payload.get('repo') and payload.get('repo') != repo_name:
             continue
-        for key in ('heavy', 'slowest'):
-            ids = tuple(str(one.get('id')) for one in (payload.get(key) or [])
-                        if isinstance(one, dict) and one.get('id'))
-            if ids:
-                return ids
-        return ()
-    return ()
+        keys = ('heavy', 'heavy_below') if 'heavy' in payload else ('slowest',)
+        for key in keys:
+            ids.update((str(one['id']), None) for one in (payload.get(key) or [])
+                       if isinstance(one, dict) and one.get('id'))
+        runs += 1
+        if runs >= TESTS_HEAVY_PREVIOUS_RUNS:
+            break
+    return tuple(ids)
 
 
 def _clacoto_tests_failing(stats) -> list:
@@ -1596,7 +1604,9 @@ def _clacoto_tests_heavy_guard(request):
     """Sample the test's process tree while it runs and record its peak for `tests.run`.
 
     The thread is a daemon, one per worker, started before the test and stopped after it;
-    a test shorter than one tick records 0.0 — the honest "no sample landed", not a spike.
+    The tick is the stop event's own wait, so the end of a test wakes the thread at once: a sleep
+    would make every test of the suite wait out the rest of its half second.
+    A test shorter than one tick records 0.0 — the honest "no sample landed", not a spike.
     The result lands in `_TESTS_PEAKS` for the session finish, failure-soft throughout.
     `CLACOTO_TESTS_HEAVY_OFF=1` stands the sampler down (for measuring its cost).
     """
@@ -1607,7 +1617,7 @@ def _clacoto_tests_heavy_guard(request):
     holder: list = []
     thread = threading.Thread(target=lambda: holder.append(
         _tests_isolation_peak_track(os.getpid(), _tests_isolation_proc_reader,
-                                    time.sleep, stop)), daemon=True)
+                                    stop.wait, stop)), daemon=True)
     try:
         thread.start()
     except Exception:                        # noqa: BLE001 — no thread, the test runs on

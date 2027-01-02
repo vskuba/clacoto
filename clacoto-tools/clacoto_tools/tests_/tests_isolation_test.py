@@ -315,6 +315,49 @@ def test_previous_heavy_reads_the_last_run_of_this_repo(tmp_path, monkeypatch):
     assert iso._clacoto_tests_previous_heavy(Cfg(), 'missing') == ()
 
 
+def test_previous_heavy_outlives_a_partial_run_and_keeps_the_repaired(tmp_path, monkeypatch):
+    """A partial run with no heavy test hides nobody, and a test below the limits is still followed."""
+    from clacoto_tools.tests_ import tests_isolation as iso
+
+    def run(**payload):
+        return json.dumps({'kind': 'tests.run', 'payload': {'repo': 'mine', **payload}})
+
+    journal = tmp_path / 'events.jsonl'
+    journal.write_text('\n'.join([
+        run(heavy=[{'id': 'x::big'}]), run(heavy=[], heavy_below=[{'id': 'x::repaired'}]),
+        'x' * 100_000, run(heavy=[])]) + '\n')
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+
+    class Cfg:
+        _clacoto_tests_home = tmp_path
+
+    assert set(iso._clacoto_tests_previous_heavy(Cfg(), 'mine')) == {'x::big', 'x::repaired'}
+
+
+def test_the_end_of_a_test_wakes_the_sampler(monkeypatch):
+    """The sampler waits on the stop event itself: a sleep would add up to half a second to every test."""
+    from clacoto_tools.tests_ import tests_isolation as iso
+
+    seen = {}
+
+    def track(root_pid, reader, tick, stop):
+        seen['same'] = tick == stop.wait
+        return 7.0
+
+    monkeypatch.delenv('CLACOTO_TESTS_HEAVY_OFF', raising=False)
+    monkeypatch.setattr(iso, '_tests_isolation_peak_track', track)
+    monkeypatch.setattr(iso, '_TESTS_PEAKS', {})
+
+    class Request:
+        class node:
+            nodeid = 'x::one'
+
+    guard = iso._clacoto_tests_heavy_guard.__wrapped__(Request)
+    next(guard)
+    assert list(guard) == []
+    assert seen == {'same': True} and iso._TESTS_PEAKS == {'x::one': 7.0}
+
+
 # ── the per-worker memory watch ──
 
 def test_memory_watch_keeps_the_biggest_growths_bounded(monkeypatch):
