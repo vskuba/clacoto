@@ -22,22 +22,30 @@ create). `--apply` makes the plan real, and only the plan:
   the package runs the tests exactly as before. An existing `pytest_plugins` is extended,
   never doubled; a conftest that already carries the block is left alone, so a second
   `--apply` changes nothing. A project with no conftest gets one, holding only the block.
-* the package added to the development dependencies, pinned to the version in use —
-  never to the production dependencies, never committed, never pushed;
-* the package installed into the project's own interpreter.
+* the two packages added to the development dependencies, pinned to a commit of the
+  one repository that holds them — `clacoto` and `clacoto-tools[tools]`, both from
+  `git+https://github.com/vskuba/clacoto@<commit>`. Neither package is on PyPI, so no
+  PyPI name is ever written (a bare `clacoto-tools==X` could not install, and a stranger
+  could register the name). The commit comes from the installed distribution's
+  `direct_url.json`, or from `--rev` when the install does not name one;
+* the two packages installed into the project's own interpreter, by `pip` or by `uv`.
 
-A project with uncommitted changes in a file the tool must edit is refused, with that
-file's name, before anything is written.
+All refusals (dirty files, Python version, unknown commit, no installer) come first,
+then the install, and only after a successful install are the two files written, so a
+failed install leaves no half-connected project. A project with uncommitted changes in
+a file the tool must edit is refused, with that file's name, before anything is written.
 
 `--check` proves the connection instead of promising it: it runs one throwaway test
 through the project's own interpreter (plain `pytest`, no wrapper), with a stand-in
 "real home" so nothing of the person's home is at stake, and prints one line per fact —
 `ok` or `failed` with what to do. The facts are: plain `pytest` entered the sandbox, the
 home inside is a temporary one, a write into the real home failed, and the run was
-recorded for the statistics (a probe `clacoto.tests_seam` subscriber the check brings
-with it writes the `tests.run` event, so the fact is proved with or without the core).
-The exit code is 0 only when all four hold. The throwaway test and the scratch live in
-temporary folders and are removed; nothing outside the project is written.
+recorded for the statistics. The recorded fact is proved by the core itself: the check
+points `CLACOTO_JOURNAL_FILE` at a journal inside its scratch folder and reads a
+`tests.run` event from it, written by the `clacoto.tests_seam` subscriber the core
+brings — a project without the core gets `failed` here, honestly. The exit code is 0
+only when all four hold. The throwaway test and the scratch live in temporary folders
+and are removed; nothing outside the project is written.
 
 The first connection can break a test that secretly relied on the machine it ran on.
 `tests_connect_break_table` says what you see, why, and what to do, row by row (a real
@@ -68,9 +76,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-# The plugin module the marked block switches on, and the distribution that carries it.
+# The plugin module the marked block switches on, and the distributions that carry it.
 TESTS_CONNECT_PLUGIN = 'clacoto_tools.tests_.tests_isolation'
 TESTS_CONNECT_DIST = 'clacoto-tools'
+TESTS_CONNECT_CORE_DIST = 'clacoto'
+# The one repository that holds both packages; neither is on PyPI, so the pin is a
+# commit of this repository, never a version on a registry.
+TESTS_CONNECT_REPO = 'https://github.com/vskuba/clacoto'
+TESTS_CONNECT_REQUIRES_PYTHON = '>=3.10'  # both packages, from their pyproject.toml
 
 # The marked block: between these two lines the conftest carries the connection, and
 # nothing else in the file is ever touched by the tool.
@@ -105,7 +118,6 @@ _TESTS_CONNECT_VENV_FILES = ('bin/python', 'bin/python3', 'Scripts/python.exe')
 # literals stand here so the throwaway test file is self-contained).
 TESTS_CONNECT_SANDBOX_ENV = 'CLACOTO_TESTS_SANDBOX'
 TESTS_CONNECT_REAL_HOME_ENV = 'CLACOTO_TESTS_SANDBOX_REAL_HOME'
-TESTS_CONNECT_RECORD_ENV = 'CLACOTO_TESTS_CONNECT_RECORD'
 
 # The throwaway test names, one per fact, so a verbose pytest run answers each separately.
 TESTS_CONNECT_CHECK_TESTS = (
@@ -125,7 +137,8 @@ TESTS_CONNECT_CHECK_FACTS = (
      'the sandbox did not hold — bubblewrap must be available and '
      'CLACOTO_TESTS_SANDBOX_OFF must not be set'),
     ('recorded', 'the run was recorded for the statistics',
-     'no seam subscriber recorded a tests.run event — the plugin did not finish a session'),
+     'the core is not installed in the project interpreter — install clacoto from git '
+     '(see the plan); the core carries the subscriber that records tests.run'),
 )
 
 # What breaks at the first connection. `marker` is the name that allows the case, or
@@ -188,7 +201,8 @@ def tests_connect_missing_markers() -> list:
             if one['marker'] and one['marker'] not in existing]
 
 
-def tests_connect(root='.', check=False, apply=False, python=None, installer=None) -> int:
+def tests_connect(root='.', check=False, apply=False, python=None, installer=None,
+                  rev=None) -> int:
     """Connect the project at `root` to the test sandbox, or check the connection.
 
     The one command that runs project tests isolated from the home folder: a temporary
@@ -204,8 +218,11 @@ def tests_connect(root='.', check=False, apply=False, python=None, installer=Non
         check: prove the connection with one throwaway test instead of changing anything.
         apply: make the plan real: marked block, development dependency, install.
         python: the project's interpreter explicitly (overrides the venv search).
-        installer: callable(interpreter, spec) -> int|None doing the install; the default
-            runs `[interpreter, -m, pip, install, spec]`. Tests pass a fake, so no network.
+        installer: callable(interpreter, specs) -> int|None doing the install of both
+            git lines; the default runs `[interpreter, -m, pip, install, *specs]` or
+            `[uv, pip, install, --python, interpreter, *specs]`. Tests pass a fake.
+        rev: the commit both packages pin to, when the installed distribution does
+            not name one (`--rev`); a 40-hex commit of the repository.
 
     Returns:
         int: 0 when the plan is printable / the apply landed / every check fact holds;
@@ -215,7 +232,7 @@ def tests_connect(root='.', check=False, apply=False, python=None, installer=Non
     if check and apply:
         print('tests-connect: --check and --apply are two different jobs — pick one')
         return 2
-    plan = _tests_connect_discover(base, python)
+    plan = _tests_connect_discover(base, python, rev=rev)
     _tests_connect_print_plan(plan, apply=apply, check=check)
     if check:
         code = _tests_connect_check(plan)
@@ -246,28 +263,181 @@ def main(argv=None) -> int:
     modes.add_argument('--check', action='store_true', help='prove the connection with a throwaway test')
     modes.add_argument('--apply', action='store_true', help='make the plan real')
     parser.add_argument('--python', default='', help='the project interpreter explicitly')
+    parser.add_argument('--rev', default='', help='the commit both packages pin to (40 hex)')
     args = parser.parse_args(argv)
     return tests_connect(args.root, check=args.check, apply=args.apply,
-                         python=args.python or None)
+                         python=args.python or None, rev=args.rev or None)
 
 
 # ── discovery ───────────────────────────────────────────────────────────────
 
 
-def _tests_connect_discover(base: Path, python_arg) -> dict:
-    """Find interpreter, rootdir/conftest and development dependencies of one project."""
+def _tests_connect_discover(base: Path, python_arg, rev=None) -> dict:
+    """Find interpreter, rootdir/conftest, dependencies and the pin of one project."""
     rootdir = _tests_connect_rootdir(base)
     interpreter, interpreter_how = _tests_connect_python(base, python_arg)
     deps = _tests_connect_deps(rootdir, base)
-    version = _tests_connect_version()
+    pin = _tests_connect_rev(interpreter, rev)
+    python_version = _tests_connect_interpreter_version(interpreter)
     return {
         'root': base, 'rootdir': rootdir,
         'interpreter': interpreter, 'interpreter_how': interpreter_how,
         'conftest': rootdir / 'conftest.py',
-        'deps': deps, 'version': version,
-        'spec': f'{TESTS_CONNECT_DIST}=={version}' if version else TESTS_CONNECT_DIST,
+        'deps': deps,
+        'rev': pin['rev'], 'rev_error': pin['error'],
+        'specs': _tests_connect_specs(pin['rev']),
+        'python_version': python_version,
+        'installer_kind': _tests_connect_installer_kind(interpreter),
         'importable': _tests_connect_importable(interpreter),
     }
+
+
+def _tests_connect_specs(rev):
+    """The two dependency lines pinning both packages to one commit of the repository."""
+    if not rev:
+        return []
+    return [f'{TESTS_CONNECT_CORE_DIST} @ git+{TESTS_CONNECT_REPO}@{rev}',
+            f'{TESTS_CONNECT_DIST}[tools] @ git+{TESTS_CONNECT_REPO}@{rev}'
+            '#subdirectory=clacoto-tools']
+
+
+def _tests_connect_rev(interpreter, rev_arg) -> dict:
+    """The commit to pin, or the error naming `--rev` when the install does not name one.
+
+    An explicit `--rev` wins (a 40-hex commit). Otherwise the installed `clacoto-tools`
+    distribution's `direct_url.json` answers: `vcs_info.commit_id` when present; for an
+    editable/`file://` install, `git rev-parse HEAD` of that directory, accepted only
+    when the commit is contained in its `origin/master`.
+    """
+    if rev_arg:
+        if re.fullmatch(r'[0-9a-fA-F]{40}', rev_arg.strip()):
+            return {'rev': rev_arg.strip().lower(), 'error': ''}
+        return {'rev': '', 'error': f'--rev {rev_arg!r} is not a 40-hex commit'}
+    dist_dir = _tests_connect_dist_info_dir(interpreter, TESTS_CONNECT_DIST)
+    if dist_dir:
+        found = _tests_connect_rev_from_dist_info(dist_dir)
+        if found:
+            return {'rev': found, 'error': ''}
+    return {'rev': '', 'error': 'the installed clacoto-tools does not name a commit '
+                                '— pass --rev <commit>'}
+
+
+def _tests_connect_dist_info_dir(interpreter, dist) -> Path:
+    """The dist-info folder of `dist` under `interpreter`, or '' when not installed there."""
+    if not interpreter or not Path(interpreter).is_file():
+        return Path('')
+    try:
+        done = subprocess.run([str(interpreter), '-I', '-c',
+                               'import sys, json; print(json.dumps(sys.path))'],
+                              capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return Path('')
+    if done.returncode != 0:
+        return Path('')
+    try:
+        entries = json.loads(done.stdout)
+    except ValueError:
+        return Path('')
+    wanted = re.compile(rf'^{re.escape(dist.replace("-", "_"))}-\d.*\.dist-info$',
+                        re.IGNORECASE)
+    for entry in entries:
+        for candidate in sorted(Path(entry).glob('*.dist-info')):
+            if wanted.match(candidate.name) and (candidate / 'direct_url.json').is_file():
+                return candidate
+    return Path('')
+
+
+def _tests_connect_rev_from_dist_info(dist_dir: Path):
+    """The commit from one dist-info's `direct_url.json` (PEP 610), or ''."""
+    try:
+        data = json.loads((dist_dir / 'direct_url.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return ''
+    vcs_info = data.get('vcs_info') or {}
+    commit_id = vcs_info.get('commit_id')
+    if isinstance(commit_id, str) and re.fullmatch(r'[0-9a-fA-F]{40}', commit_id):
+        return commit_id.lower()
+    url = data.get('url') or ''
+    if url.startswith('file://'):
+        from urllib.parse import unquote  # noqa: PLC0415
+        folder = Path(unquote(url[len('file://'):]))
+        head = _tests_connect_git(folder, 'rev-parse', 'HEAD')
+        if head and re.fullmatch(r'[0-9a-fA-F]{40}', head):
+            if _tests_connect_git_ok(folder, 'merge-base', '--is-ancestor', head,
+                                     'origin/master'):
+                return head.lower()
+    return ''
+
+
+def _tests_connect_git(folder: Path, *args) -> str:
+    """`git -C folder args…` stdout stripped, '' on any failure."""
+    try:
+        done = subprocess.run(['git', '-C', str(folder), *args],
+                              capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+    return done.stdout.strip() if done.returncode == 0 else ''
+
+
+def _tests_connect_git_ok(folder: Path, *args) -> bool:
+    """Whether `git -C folder args…` exits 0 (a quiet yes, e.g. `--is-ancestor`)."""
+    try:
+        return subprocess.run(['git', '-C', str(folder), *args],
+                              capture_output=True, text=True, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _tests_connect_interpreter_version(interpreter):
+    """The interpreter's `(major, minor)` version tuple, or None when it cannot answer."""
+    if not interpreter or not Path(interpreter).is_file():
+        return None
+    try:
+        done = subprocess.run([str(interpreter), '-I', '-c',
+                               'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")'],
+                              capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    match = re.fullmatch(r'(\d+)\.(\d+)', done.stdout.strip()) if done.returncode == 0 else None
+    return (int(match.group(1)), int(match.group(2))) if match else None
+
+
+def _tests_connect_requires_python_ok(version, requires: str) -> bool:
+    """Whether `version` (major, minor) satisfies a `>=X.Y` / `>X.Y` requires-python."""
+    if version is None:
+        return True  # unknown interpreter: let the install answer
+    match = re.search(r'(>=?)\s*(\d+)\.(\d+)', requires or '')
+    if not match:
+        return True
+    need = (int(match.group(2)), int(match.group(3)))
+    return version >= need if match.group(1) == '>=' else version > need
+
+
+def _tests_connect_has_pip(interpreter) -> bool:
+    """Whether `[interpreter, -m, pip]` answers (uv-made venvs may have no pip)."""
+    if not interpreter or not Path(interpreter).is_file():
+        return False
+    try:
+        return subprocess.run([str(interpreter), '-m', 'pip', '--version'],
+                              capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _tests_connect_uv():
+    """The `uv` binary: on PATH, else `~/.local/bin/uv`, else None."""
+    found = shutil.which('uv')
+    if found:
+        return found
+    candidate = Path.home() / '.local' / 'bin' / 'uv'
+    return str(candidate) if candidate.is_file() else None
+
+
+def _tests_connect_installer_kind(interpreter) -> str:
+    """'pip' when the interpreter has pip, else 'uv' when uv is found, else ''."""
+    if _tests_connect_has_pip(interpreter):
+        return 'pip'
+    return 'uv' if _tests_connect_uv() else ''
 
 
 def _tests_connect_python(base: Path, explicit):
@@ -374,8 +544,10 @@ def _tests_connect_deps(rootdir: Path, base: Path):
     """The development-dependency home: requirements file, pyproject group, or to create.
 
     Returns:
-        tuple: ('requirements', path) | ('pyproject', path, group) |
+        tuple: ('requirements', path) | ('pyproject', path, kind, group) |
                ('create', path) for the requirements-dev.txt that would be created.
+        `kind` is 'optional-dependencies' (`[project.optional-dependencies]`) or
+        'dependency-groups' (PEP 735 `[dependency-groups]`, what `uv add --dev` writes).
     """
     for folder in dict.fromkeys((rootdir, base)):
         for name in TESTS_CONNECT_REQUIREMENTS_FILES:
@@ -385,62 +557,64 @@ def _tests_connect_deps(rootdir: Path, base: Path):
     for folder in dict.fromkeys((rootdir, base)):
         path = folder / 'pyproject.toml'
         if path.is_file():
-            group = _tests_connect_pyproject_group(path)
-            if group:
-                return ('pyproject', path, group)
+            found = _tests_connect_pyproject_group(path)
+            if found:
+                return ('pyproject', path, found[0], found[1])
     return ('create', rootdir / TESTS_CONNECT_NEW_REQUIREMENTS)
 
 
 def _tests_connect_pyproject_group(path: Path):
-    """The first `dev`/`test` group of `[project.optional-dependencies]`, else ''."""
+    """The first `dev`/`test` group, as (kind, group), else None.
+
+    `[project.optional-dependencies]` wins over `[dependency-groups]`; inside a kind,
+    `dev` wins over `test`.
+    """
     try:
         text = path.read_text(encoding='utf-8')
     except OSError:
-        return ''
+        return None
     try:
         import tomllib  # noqa: PLC0415 — stdlib from 3.11
         data = tomllib.loads(text)
-        groups = data.get('project', {}).get('optional-dependencies', {})
-        if isinstance(groups, dict):
-            for name in TESTS_CONNECT_PYPROJECT_GROUPS:
-                if isinstance(groups.get(name), list):
-                    return name
-        return ''
+        for kind in ('optional-dependencies', 'dependency-groups'):
+            groups = data.get('project', {}).get(kind, {}) if kind == 'optional-dependencies' \
+                else data.get(kind, {})
+            if isinstance(groups, dict):
+                for name in TESTS_CONNECT_PYPROJECT_GROUPS:
+                    if isinstance(groups.get(name), list):
+                        return (kind, name)
+        return None
     except Exception:  # noqa: BLE001 — Python 3.10 / broken TOML: read the headers by text
         pass
-    in_section = False
+    in_section = ''
     for line in text.splitlines():
         stripped = line.strip()
         if stripped.startswith('['):
-            in_section = stripped == '[project.optional-dependencies]'
+            in_section = stripped.strip('[]')
             continue
-        if in_section and re.match(r'^(dev|test)\s*=', stripped):
-            return re.match(r'^(\w+)\s*=', stripped).group(1)
-    return ''
-
-
-def _tests_connect_version() -> str:
-    """The clacoto-tools version in use: distribution metadata, else the package constant."""
-    try:
-        import importlib.metadata  # noqa: PLC0415
-        return importlib.metadata.version(TESTS_CONNECT_DIST)
-    except Exception:  # noqa: BLE001 — not installed as a distribution: the package constant
-        pass
-    try:
-        import clacoto_tools  # noqa: PLC0415
-        return str(getattr(clacoto_tools, '__version__', '') or '')
-    except Exception:  # noqa: BLE001
-        return ''
+        match = re.match(r'^(\w+)\s*=', stripped)
+        if in_section in ('project.optional-dependencies', 'dependency-groups') and match \
+                and match.group(1) in TESTS_CONNECT_PYPROJECT_GROUPS:
+            return ('optional-dependencies' if in_section == 'project.optional-dependencies'
+                    else 'dependency-groups', match.group(1))
+    return None
 
 
 def _tests_connect_importable(interpreter) -> bool:
-    """Whether the plugin module imports under the project's interpreter."""
+    """Whether BOTH packages import under the project's interpreter, PYTHONPATH-free.
+
+    `-I` ignores the caller's `PYTHONPATH` and the user site, so "importable" means
+    installed into that interpreter itself, not merely reachable from the caller.
+    """
     if not interpreter or not Path(interpreter).is_file():
         return False
+    env = dict(os.environ)
+    env.pop('PYTHONPATH', None)
     try:
-        done = subprocess.run([str(interpreter), '-c',
-                               f'import {TESTS_CONNECT_PLUGIN}'],
-                              capture_output=True, timeout=60)
+        done = subprocess.run([str(interpreter), '-I', '-c',
+                               f'import {TESTS_CONNECT_CORE_DIST}, '
+                               f'{TESTS_CONNECT_DIST.replace("-", "_")}'],
+                              capture_output=True, env=env, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         return False
     return done.returncode == 0
@@ -497,8 +671,13 @@ def _tests_connect_print_plan(plan: dict, apply: bool, check: bool) -> None:
     print(f"  root conftest: {plan['conftest']} "
           f"({'exists' if plan['conftest'].is_file() else 'would create'})")
     print(f"  development dependencies: {deps_text}")
-    print(f"  package: {'importable' if plan['importable'] else 'not importable'} "
-          f"({plan['spec']})")
+    if plan['rev']:
+        pin_text = f"pin: {plan['rev']} (both packages from git, not PyPI)"
+    else:
+        pin_text = f"pin: unknown — {plan['rev_error']}"
+    print(f"  packages: {'importable' if plan['importable'] else 'not importable'} "
+          f"({TESTS_CONNECT_CORE_DIST} + {TESTS_CONNECT_DIST}); {pin_text}")
+    print(f"  installer: {plan['installer_kind'] or 'none found (pip or uv)'}")
     dirty = _tests_connect_dirty(plan)
     for name in dirty:
         print(f"  dirty: {name} has uncommitted changes — refused")
@@ -511,12 +690,14 @@ def _tests_connect_print_plan(plan: dict, apply: bool, check: bool) -> None:
     else:
         print(f"  - {plan['conftest']} already carries the block — left alone")
     if not _tests_connect_deps_has(plan):
-        print(f"  - add {plan['spec']} to {deps[1]}")
+        for spec in plan['specs']:
+            print(f"  - add {spec} to {deps[1]}")
     else:
-        print(f"  - {deps[1]} already names {TESTS_CONNECT_DIST} — left alone")
+        print(f"  - {deps[1]} already names both packages — left alone")
     if not plan['importable'] or not _tests_connect_deps_has(plan) \
             or TESTS_CONNECT_BLOCK_BEGIN not in _tests_connect_read(plan['conftest']):
-        print(f"  - install {plan['spec']} into {plan['interpreter']}")
+        for spec in plan['specs']:
+            print(f"  - install {spec} into {plan['interpreter']}")
     print('what may break at the first connection:')
     for row in TESTS_CONNECT_BREAK_TABLE:
         print(f"  - {row['see']} -> {row['why']} -> {row['do']}")
@@ -532,47 +713,66 @@ def _tests_connect_print_undo(plan: dict) -> None:
     print('undo:')
     print(f"  remove the marked block (between {TESTS_CONNECT_BLOCK_BEGIN} and "
           f"{TESTS_CONNECT_BLOCK_END}) from {plan['conftest']}")
-    print(f"  remove the {plan['spec']} line from {deps[1]}")
+    for spec in plan['specs']:
+        print(f"  remove the {spec} line from {deps[1]}")
 
 
 def _tests_connect_apply(plan: dict, installer) -> int:
-    """Make the plan real: block, development dependency, install. Nothing else."""
+    """Make the plan real: refusals, then install, then the two files. Nothing else."""
     dirty = _tests_connect_dirty(plan)
     if dirty:
         print(f"refused: uncommitted changes in {', '.join(dirty)} — commit or stash, then re-run")
         return 1
-    changed = False
-    if TESTS_CONNECT_BLOCK_BEGIN not in _tests_connect_read(plan['conftest']):
-        _tests_connect_write_conftest(plan['conftest'])
-        print(f"  added the marked block to {plan['conftest']}")
-        changed = True
-    else:
-        print(f"  {plan['conftest']} already carries the block — left alone")
-    if not _tests_connect_deps_has(plan):
-        _tests_connect_write_deps(plan)
-        print(f"  added {plan['spec']} to {plan['deps'][1]}")
-        changed = True
-    else:
-        print(f"  {plan['deps'][1]} already names {TESTS_CONNECT_DIST} — left alone")
-    if plan['importable'] and not changed:
+    if not plan['rev']:
+        print(f"refused: {plan['rev_error']}")
+        return 1
+    if not _tests_connect_requires_python_ok(plan['python_version'],
+                                             TESTS_CONNECT_REQUIRES_PYTHON):
+        print(f"refused: the project interpreter is Python {plan['python_version'][0]}."
+              f"{plan['python_version'][1]}; {TESTS_CONNECT_CORE_DIST} and "
+              f"{TESTS_CONNECT_DIST} need {TESTS_CONNECT_REQUIRES_PYTHON}")
+        return 1
+    need_work = (TESTS_CONNECT_BLOCK_BEGIN not in _tests_connect_read(plan['conftest'])
+                 or not _tests_connect_deps_has(plan) or not plan['importable'])
+    if not need_work:
         print('already connected — nothing to do')
         return 0
+    if installer is None and not plan['installer_kind']:
+        print('refused: no installer — pip is missing in the project interpreter '
+              'and uv was not found — install pip or uv, then re-run')
+        return 1
     run_installer = installer or _tests_connect_default_installer
     try:
-        result = run_installer(plan['interpreter'], plan['spec'])
+        result = run_installer(plan['interpreter'], plan['specs'])
     except Exception as err:  # noqa: BLE001 — an installer may answer by raising
         print(f"  install failed: {err}")
         return 1
     if result not in (None, 0):
         print(f"  install failed: exit {result}")
         return 1
-    print(f"  installed {plan['spec']} into {plan['interpreter']}")
+    for spec in plan['specs']:
+        print(f"  installed {spec} into {plan['interpreter']}")
+    if TESTS_CONNECT_BLOCK_BEGIN not in _tests_connect_read(plan['conftest']):
+        _tests_connect_write_conftest(plan['conftest'])
+        print(f"  added the marked block to {plan['conftest']}")
+    if not _tests_connect_deps_has(plan):
+        _tests_connect_write_deps(plan)
+        for spec in plan['specs']:
+            print(f"  added {spec} to {plan['deps'][1]}")
     return 0
 
 
-def _tests_connect_default_installer(interpreter, spec) -> int:
-    """The default install: `[interpreter, -m, pip, install, spec]`, output shown."""
-    done = subprocess.run([str(interpreter), '-m', 'pip', 'install', spec])
+def _tests_connect_default_installer(interpreter, specs) -> int:
+    """The default install: pip when the interpreter has it, else `uv pip --python`."""
+    if _tests_connect_has_pip(interpreter):
+        done = subprocess.run([str(interpreter), '-m', 'pip', 'install', *specs])
+    else:
+        uv = _tests_connect_uv()
+        if not uv:
+            print('  no installer: pip is missing in the project interpreter '
+                  'and uv was not found')
+            return 1
+        done = subprocess.run([uv, 'pip', 'install', '--python', str(interpreter), *specs])
     return done.returncode
 
 
@@ -597,73 +797,136 @@ def _tests_connect_write_conftest(path: Path) -> None:
 
 
 def _tests_connect_deps_has(plan: dict) -> bool:
-    """Whether the development-dependency home already names the package."""
+    """Whether the development-dependency home already names both packages."""
     deps = plan['deps']
     if deps[0] == 'pyproject':
-        return _tests_connect_pyproject_group_has(_tests_connect_read(deps[1]), deps[2])
-    return bool(re.search(r'(?im)^\s*clacoto[-_]tools\b', _tests_connect_read(deps[1])))
+        return _tests_connect_pyproject_group_has(_tests_connect_read(deps[1]),
+                                                  deps[2], deps[3])
+    if deps[0] == 'create':
+        return False
+    text = _tests_connect_read(deps[1])
+    return bool(re.search(r'(?im)^\s*clacoto\s*@\s*git\+', text)
+                and re.search(r'(?im)^\s*clacoto-tools(\[tools\])?\s*@\s*git\+', text))
 
 
-def _tests_connect_pyproject_group_has(text: str, group: str) -> bool:
-    """Whether the `group` array of `[project.optional-dependencies]` names the package."""
+def _tests_connect_pyproject_group_has(text: str, kind: str, group: str) -> bool:
+    """Whether the `group` array of the `kind` table names both packages, in either form."""
     try:
         import tomllib  # noqa: PLC0415
-        groups = tomllib.loads(text).get('project', {}).get('optional-dependencies', {})
+        data = tomllib.loads(text)
+        groups = data.get('project', {}).get(kind, {}) if kind == 'optional-dependencies' \
+            else data.get(kind, {})
         values = groups.get(group) if isinstance(groups, dict) else None
-        return isinstance(values, list) and any(
-            isinstance(one, str) and re.match(r'(?i)clacoto[-_]tools\b', one.strip())
-            for one in values)
+        if isinstance(values, list):
+            joined = '\n'.join(one for one in values if isinstance(one, str))
+            return bool(re.search(r'(?i)clacoto\s*@\s*git\+', joined)
+                        and re.search(r'(?i)clacoto-tools(\[tools\])?\s*@\s*git\+', joined))
+        return False
     except Exception:  # noqa: BLE001 — text fallback
-        section = False
+        section = ''
         for line in text.splitlines():
             stripped = line.strip()
             if stripped.startswith('['):
-                section = stripped == '[project.optional-dependencies]'
-            elif section and re.match(rf'^{group}\s*=', stripped):
-                return 'clacoto' in stripped
+                section = stripped.strip('[]')
+            elif section in ('project.optional-dependencies', 'dependency-groups') \
+                    and re.match(rf'^{group}\s*=', stripped):
+                return 'clacoto' in stripped and 'clacoto-tools' in stripped
         return False
 
 
 def _tests_connect_write_deps(plan: dict) -> None:
-    """Add the package line to the development-dependency home found by the plan."""
-    deps, spec = plan['deps'], plan['spec']
+    """Add both git lines to the development-dependency home found by the plan."""
+    deps = plan['deps']
     if deps[0] == 'requirements':
         text = _tests_connect_read(deps[1])
         if text and not text.endswith('\n'):
             text += '\n'
-        deps[1].write_text(text + spec + '\n', encoding='utf-8')
+        deps[1].write_text(text + '\n'.join(plan['specs']) + '\n', encoding='utf-8')
     elif deps[0] == 'pyproject':
         text = _tests_connect_read(deps[1])
-        updated = _tests_connect_pyproject_add(text, deps[2], spec)
+        updated = _tests_connect_pyproject_add(text, deps[2], deps[3], plan['specs'])
         if updated is not None and updated != text:
             deps[1].write_text(updated, encoding='utf-8')
     else:  # 'create': the file the plan named
-        deps[1].write_text(spec + '\n', encoding='utf-8')
+        deps[1].write_text('\n'.join(plan['specs']) + '\n', encoding='utf-8')
 
 
-def _tests_connect_pyproject_add(text: str, group: str, spec: str):
-    """Insert `"spec",` into the group's array of `[project.optional-dependencies]`."""
+def _tests_connect_pyproject_add(text: str, kind: str, group: str, specs: list):
+    """Insert the `specs` into the group's array, rest of the file byte for byte.
+
+    The closing `]` of a one-line array is found past quoted strings, so an extras
+    name like `"pkg[extra]"` does not cut the line early. The result is parsed back
+    with tomllib and written only when it parses and no other key changed.
+    """
+    header = '[project.optional-dependencies]' if kind == 'optional-dependencies' \
+        else '[dependency-groups]'
     lines = text.splitlines(keepends=True)
     in_section = False
     for index, line in enumerate(lines):
         stripped = line.strip()
         if stripped.startswith('['):
-            in_section = stripped == '[project.optional-dependencies]'
+            in_section = stripped == header
             continue
         if not in_section or not re.match(rf'^{group}\s*=', stripped):
             continue
-        if ']' in line:  # one-line array: group = ["pytest", ...]
-            updated = line[:line.index(']')].rstrip()
-            if updated.endswith('[') or updated.endswith(','):
-                updated += f' "{spec}"'
+        closing = _tests_connect_array_close(line)
+        if closing is not None:  # one-line array: group = ["pytest", ...]
+            head = line[:closing].rstrip()
+            if head.endswith('[') or head.endswith(','):
+                head += ''.join(f' "{spec}"' for spec in specs)
             else:
-                updated += f', "{spec}"'
-            lines[index] = updated + line[line.index(']'):]
-            return ''.join(lines)
-        # multi-line array: the entry goes right after the opening bracket line
-        lines.insert(index + 1, f'    "{spec}",\n')
-        return ''.join(lines)
+                head += ''.join(f', "{spec}"' for spec in specs)
+            lines[index] = head + line[closing:]
+        else:  # multi-line array: the entries go right after the opening bracket line
+            for offset, spec in enumerate(specs, start=1):
+                lines.insert(index + offset, f'    "{spec}",\n')
+        updated = ''.join(lines)
+        if _tests_connect_pyproject_edit_ok(text, updated, kind, group, specs):
+            return updated
+        return None
     return None
+
+
+def _tests_connect_array_close(line: str):
+    """Index of the array's closing `]` in one line, past quoted strings, or None."""
+    quote = ''
+    escaped = False
+    for index, char in enumerate(line):
+        if quote:
+            if escaped:
+                escaped = False
+            elif char == '\\' and quote == '"':
+                escaped = True
+            elif char == quote:
+                quote = ''
+        elif char in '"\'':
+            quote = char
+        elif char == ']':
+            return index
+    return None
+
+
+def _tests_connect_pyproject_edit_ok(before: str, after: str, kind: str, group: str,
+                                     specs: list) -> bool:
+    """Whether `after` parses and differs from `before` only by the group's new entries."""
+    try:
+        import tomllib  # noqa: PLC0415
+        old, new = tomllib.loads(before), tomllib.loads(after)
+    except Exception:  # noqa: BLE001
+        return False
+    old_groups = old.get('project', {}).get(kind, {}) if kind == 'optional-dependencies' \
+        else old.get(kind, {})
+    new_groups = new.get('project', {}).get(kind, {}) if kind == 'optional-dependencies' \
+        else new.get(kind, {})
+    if not isinstance(old_groups, dict) or not isinstance(new_groups, dict):
+        return False
+    expected = list(old_groups.get(group) or []) + [spec for spec in specs
+                                                    if spec not in old_groups.get(group, [])]
+    if sorted(new_groups.get(group) or []) != sorted(expected):
+        return False
+    old_groups.pop(group, None)
+    new_groups.pop(group, None)
+    return old == new
 
 
 # ── --check ─────────────────────────────────────────────────────────────────
@@ -685,12 +948,11 @@ def _tests_connect_check(plan: dict) -> int:
         else:
             real_home = scratch / 'real-home'
             real_home.mkdir()
-        record = scratch / 'record.jsonl'
-        _tests_connect_write_probe(scratch, record)
+        journal = scratch / 'events.jsonl'
         throwaway = Path(tempfile.mkdtemp(prefix='.tests-connect-check-', dir=str(rootdir)))
         test_file = throwaway / 'test_tests_connect_check.py'
         test_file.write_text(_tests_connect_check_test_source(), encoding='utf-8')
-        env = _tests_connect_check_env(scratch, real_home, record, already=already)
+        env = _tests_connect_check_env(scratch, real_home, journal, already=already)
         try:
             done = subprocess.run([str(plan['interpreter']), '-m', 'pytest', '-v',
                                    '--tb=short', '-p', 'no:cacheprovider',
@@ -705,7 +967,7 @@ def _tests_connect_check(plan: dict) -> int:
             'entered': passed.get('test_plain_pytest_entered_the_sandbox', False),
             'home': passed.get('test_home_is_temporary', False),
             'real_home': passed.get('test_real_home_write_failed', False),
-            'recorded': _tests_connect_check_recorded(record),
+            'recorded': _tests_connect_check_recorded(journal),
         }
         for key, label, hint in TESTS_CONNECT_CHECK_FACTS:
             if facts[key]:
@@ -721,12 +983,14 @@ def _tests_connect_check(plan: dict) -> int:
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def _tests_connect_check_env(scratch: Path, real_home: Path, record: Path,
+def _tests_connect_check_env(scratch: Path, real_home: Path, journal: Path,
                              already: bool = False) -> dict:
-    """The child env: stand-in real home, no inherited sandbox marker, probe on PYTHONPATH.
+    """The child env: stand-in real home, journal in scratch, no inherited marker.
 
     `already` (inside a sandbox already) keeps the marker and the inherited HOME — the
     launch home stands in as the read-only real home; the per-test home takes over HOME.
+    `CLACOTO_JOURNAL_FILE` points the core's own subscriber at the scratch journal, so
+    the recorded fact is written by the project interpreter's core, not by this check.
     """
     env = dict(os.environ)
     if not already:
@@ -735,35 +999,8 @@ def _tests_connect_check_env(scratch: Path, real_home: Path, record: Path,
     for name in ('CLACOTO_TESTS_SANDBOX_OFF', 'CLACOTO_TESTS_BUDGET_OFF'):
         env.pop(name, None)
     env['CLACOTO_TESTS_BUDGET_OFF'] = '1'
-    # The probe subscriber records the fact; the real journal stays out of the check,
-    # so a parallel check run never moves a watched file of the launch home.
-    env['TOOL_USAGE_OFF'] = '1'  # CLACOTO_JOURNAL_OFF_ENV in clacoto_journal
-    env[TESTS_CONNECT_RECORD_ENV] = str(record)
-    env['PYTHONPATH'] = str(scratch) + (os.pathsep + env['PYTHONPATH']
-                                        if env.get('PYTHONPATH') else '')
+    env['CLACOTO_JOURNAL_FILE'] = str(journal)
     return env
-
-
-def _tests_connect_write_probe(scratch: Path, record: Path) -> None:
-    """A `clacoto.tests_seam` subscriber the check brings: record lands in `record`."""
-    (scratch / 'tests_connect_probe.py').write_text(
-        'import json, os\n'
-        '\n'
-        'def _record(kind, payload, context):\n'
-        f'    path = os.environ.get({TESTS_CONNECT_RECORD_ENV!r})\n'
-        "    if path and kind in ('tests.run', 'tests.memory'):\n"
-        "        with open(path, 'a', encoding='utf-8') as handle:\n"
-        "            handle.write(json.dumps({'kind': kind}) + '\\n')\n"
-        '\n'
-        "SUBSCRIPTION = {'record': _record, 'configure': lambda context: None}\n",
-        encoding='utf-8')
-    dist_info = scratch / 'tests-connect-probe-1.0.dist-info'
-    dist_info.mkdir()
-    (dist_info / 'METADATA').write_text('Metadata-Version: 2.1\nName: tests-connect-probe\n'
-                                        'Version: 1.0\n', encoding='utf-8')
-    (dist_info / 'entry_points.txt').write_text(
-        '[clacoto.tests_seam]\ntests_connect_probe = tests_connect_probe:SUBSCRIPTION\n',
-        encoding='utf-8')
 
 
 def _tests_connect_check_test_source() -> str:
@@ -806,10 +1043,10 @@ def _tests_connect_check_passed(output: str) -> dict:
     return passed
 
 
-def _tests_connect_check_recorded(record: Path) -> bool:
-    """Whether the probe subscriber recorded a `tests.run` event for the check run."""
+def _tests_connect_check_recorded(journal: Path) -> bool:
+    """Whether the core's journal in the scratch folder holds a `tests.run` event."""
     try:
-        text = record.read_text(encoding='utf-8')
+        text = journal.read_text(encoding='utf-8')
     except OSError:
         return False
     for line in text.splitlines():

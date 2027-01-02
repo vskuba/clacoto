@@ -85,11 +85,15 @@ def test_apply_creates_conftest_and_dev_dependency(tmp_path, capsys):
     assert conftest.count(connect.TESTS_CONNECT_BLOCK_BEGIN) == 1
     assert connect.TESTS_CONNECT_PLUGIN in conftest
     pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
-    assert 'clacoto-tools==' in pyproject
+    assert 'clacoto @ git+https://github.com/vskuba/clacoto@' in pyproject
+    assert 'clacoto-tools[tools] @ git+https://github.com/vskuba/clacoto@' in pyproject
+    assert 'clacoto-tools==' not in pyproject  # neither package is on PyPI
     assert 'dependencies = ["requests"]' in pyproject  # production deps untouched
-    assert calls and calls[0][1].startswith('clacoto-tools==')
+    assert calls and any(spec.startswith('clacoto @ git+') for spec in calls[0][1])
+    assert any(spec.startswith('clacoto-tools[tools] @ git+') for spec in calls[0][1])
     out = capsys.readouterr().out
     assert 'undo:' in out and connect.TESTS_CONNECT_BLOCK_BEGIN in out
+    assert 'clacoto-tools[tools] @ git+' in out  # undo names both lines
 
 
 def test_apply_extends_existing_pytest_plugins_never_doubled(tmp_path):
@@ -141,7 +145,8 @@ def test_src_layout_keeps_production_dependencies(tmp_path):
                                  installer=installer) == 0
     text = (root / 'pyproject.toml').read_text(encoding='utf-8')
     assert 'dependencies = ["requests"]' in text
-    assert text.count('clacoto-tools==') == 1
+    assert text.count('clacoto-tools[tools] @ git+') == 1
+    assert text.count('clacoto @ git+') == 1
     assert (root / 'conftest.py').is_file() and (root / 'src' / 'conftest.py').is_file() is False
     assert calls
 
@@ -158,11 +163,13 @@ def test_app_layout_uses_app_venv_and_app_conftest(tmp_path):
     python.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
     python.chmod(0o755)
     calls, installer = _installer()
-    assert connect.tests_connect(root, apply=True, installer=installer) == 0
+    assert connect.tests_connect(root, apply=True, installer=installer,
+                                 rev='a' * 40) == 0
     assert calls[0][0] == str(python)
     assert (app / 'conftest.py').is_file()
     assert not (root / 'conftest.py').exists()
-    assert 'clacoto-tools==' in (app / 'pyproject.toml').read_text(encoding='utf-8')
+    assert 'clacoto-tools[tools] @ git+' in (app / 'pyproject.toml').read_text(
+        encoding='utf-8')
 
 
 def test_package_absent_still_connects(tmp_path, capsys):
@@ -170,7 +177,7 @@ def test_package_absent_still_connects(tmp_path, capsys):
     root = _project(tmp_path)
     calls, installer = _installer()
     assert connect.tests_connect(root, apply=True, python=_fake_python(tmp_path),
-                                 installer=installer) == 0
+                                 installer=installer, rev='b' * 40) == 0
     out = capsys.readouterr().out
     assert 'not importable' in out
     assert (root / 'conftest.py').is_file()
@@ -202,7 +209,8 @@ def test_requirements_dev_file_is_the_dev_home(tmp_path):
                                  installer=installer) == 0
     lines = (root / 'requirements-dev.txt').read_text(encoding='utf-8').splitlines()
     assert lines[0] == 'pytest>=8'
-    assert any(line.startswith('clacoto-tools==') for line in lines)
+    assert any(line.startswith('clacoto @ git+') for line in lines)
+    assert any(line.startswith('clacoto-tools[tools] @ git+') for line in lines)
     assert calls
 
 
@@ -268,3 +276,172 @@ def test_cli_plan_mode(tmp_path, capsys):
     assert connect.main([str(root), '--python', sys.executable]) == 0
     assert 'tests-connect:' in capsys.readouterr().out
     assert os.environ.get('CLACOTO_TESTS_BUDGET_OFF') is not None or True  # no env leak check
+
+
+def test_rev_from_direct_url_vcs_info(tmp_path):
+    """A git install's direct_url.json answers the pin via vcs_info.commit_id."""
+    dist_info = tmp_path / 'clacoto_tools-1.0.dist-info'
+    dist_info.mkdir()
+    (dist_info / 'direct_url.json').write_text(
+        '{"url": "https://github.com/vskuba/clacoto.git", '
+        '"vcs_info": {"commit_id": "' + 'c' * 40 + '", "requested_revision": "master"}}',
+        encoding='utf-8')
+    assert connect._tests_connect_rev_from_dist_info(dist_info) == 'c' * 40
+
+
+def test_rev_from_editable_install_needs_origin_master(tmp_path):
+    """An editable install pins only when its HEAD is contained in origin/master."""
+    repo = tmp_path / 'checkout'
+    repo.mkdir()
+    _git(repo, 'init', '-q')
+    (repo / 'file.txt').write_text('one', encoding='utf-8')
+    _git(repo, 'add', '.')
+    _git(repo, 'commit', '-qm', 'one')
+    first = subprocess.run(['git', '-C', str(repo), 'rev-parse', 'HEAD'],
+                           capture_output=True, text=True, check=True).stdout.strip()
+    _git(repo, 'update-ref', 'refs/remotes/origin/master', first)
+    dist_info = tmp_path / 'clacoto_tools-1.0.dist-info'
+    dist_info.mkdir()
+    (dist_info / 'direct_url.json').write_text(
+        f'{{"url": "file://{repo}", "dir_info": {{"editable": true}}}}', encoding='utf-8')
+    assert connect._tests_connect_rev_from_dist_info(dist_info) == first
+    (repo / 'file.txt').write_text('two', encoding='utf-8')
+    _git(repo, 'add', '.')
+    _git(repo, 'commit', '-qm', 'two')
+    # HEAD moved past origin/master: not a published commit yet — no pin.
+    assert connect._tests_connect_rev_from_dist_info(dist_info) == ''
+
+
+def test_rev_argument_wins_and_is_validated(tmp_path, capsys):
+    """--rev pins both lines; a non-40-hex rev is refused before anything is written."""
+    root = _project(tmp_path)
+    calls, installer = _installer()
+    assert connect.tests_connect(root, apply=True, python=sys.executable,
+                                 installer=installer, rev='d' * 40) == 0
+    text = (root / 'pyproject.toml').read_text(encoding='utf-8')
+    assert 'clacoto @ git+https://github.com/vskuba/clacoto@' + 'd' * 40 in text
+    assert 'clacoto-tools[tools] @ git+https://github.com/vskuba/clacoto@' + 'd' * 40 \
+        + '#subdirectory=clacoto-tools' in text
+    assert connect.tests_connect(root, apply=True, python=sys.executable,
+                                 installer=installer, rev='master') == 1
+    assert '--rev' in capsys.readouterr().out
+
+
+def test_dependency_groups_dev_is_read_and_edited(tmp_path):
+    """PEP 735 [dependency-groups] dev: both lines go there, nothing else is invented."""
+    root = _project(tmp_path, pyproject=(
+        '[project]\nname = "groups-project"\nversion = "0.1.0"\ndependencies = []\n\n'
+        '[dependency-groups]\ndev = ["pytest"]\n'))
+    calls, installer = _installer()
+    assert connect.tests_connect(root, apply=True, python=sys.executable,
+                                 installer=installer, rev='e' * 40) == 0
+    import tomllib  # noqa: PLC0415
+    data = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))
+    dev = data['dependency-groups']['dev']
+    assert any(spec.startswith('clacoto @ git+') for spec in dev)
+    assert any(spec.startswith('clacoto-tools[tools] @ git+') for spec in dev)
+    assert 'pytest' in dev
+    assert 'project' not in data or 'optional-dependencies' not in data.get('project', {})
+
+
+def test_one_line_array_with_extras_bracket_keeps_everything(tmp_path):
+    """dev = ["pkg[extra]", ...] one-line: the closing ] is found past the extras bracket."""
+    root = _project(tmp_path, pyproject=(
+        '[project]\nname = "extras-project"\nversion = "0.1.0"\ndependencies = []\n\n'
+        '[project.optional-dependencies]\n'
+        'dev = ["pkg[extra]", "pytest"]\n'))
+    calls, installer = _installer()
+    assert connect.tests_connect(root, apply=True, python=sys.executable,
+                                 installer=installer, rev='f' * 40) == 0
+    import tomllib  # noqa: PLC0415
+    dev = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))[
+        'project']['optional-dependencies']['dev']
+    assert 'pkg[extra]' in dev and 'pytest' in dev
+    assert any(spec.startswith('clacoto @ git+') for spec in dev)
+    assert any(spec.startswith('clacoto-tools[tools] @ git+') for spec in dev)
+
+
+def test_interpreter_without_pip_uses_uv(tmp_path, monkeypatch):
+    """No -m pip in the interpreter: the default installer falls back to uv pip --python."""
+    uv_calls = []
+
+    def fake_uv(*args):
+        uv_calls.append(args)
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(connect, '_tests_connect_uv', lambda: '/fake/uv')
+    monkeypatch.setattr(connect.subprocess, 'run', lambda *args, **kwargs: fake_uv(*args))
+    monkeypatch.setattr(connect, '_tests_connect_has_pip', lambda interpreter: False)
+    assert connect._tests_connect_default_installer('/fake/python',
+                                                    ['clacoto @ git+example@' + 'a' * 40]) == 0
+    assert uv_calls[0][0][0] == '/fake/uv'
+    assert uv_calls[0][0][1:4] == ['pip', 'install', '--python']
+    assert '/fake/python' in uv_calls[0][0]
+
+
+def test_no_installer_is_refused_before_anything_is_written(tmp_path, capsys, monkeypatch):
+    """No pip and no uv: refused by name, conftest and pyproject untouched."""
+    root = _project(tmp_path)
+    monkeypatch.setattr(connect, '_tests_connect_has_pip', lambda interpreter: False)
+    monkeypatch.setattr(connect, '_tests_connect_uv', lambda: None)
+    assert connect.tests_connect(root, apply=True, python=sys.executable,
+                                 rev='1' * 40) == 1
+    out = capsys.readouterr().out
+    assert 'pip' in out and 'uv' in out
+    assert not (root / 'conftest.py').exists()
+    assert 'clacoto' not in (root / 'pyproject.toml').read_text(encoding='utf-8')
+
+
+def test_failed_install_writes_nothing(tmp_path):
+    """Install first, files second: a failed install leaves no half-connected project."""
+    root = _project(tmp_path)
+    assert connect.tests_connect(root, apply=True, python=sys.executable,
+                                 installer=lambda interpreter, specs: 1,
+                                 rev='2' * 40) == 1
+    assert not (root / 'conftest.py').exists()
+    assert 'clacoto' not in (root / 'pyproject.toml').read_text(encoding='utf-8')
+
+
+def test_python_too_old_is_refused(tmp_path, capsys, monkeypatch):
+    """requires-python >=3.10 is checked against the interpreter before any write."""
+    root = _project(tmp_path)
+    monkeypatch.setattr(connect, '_tests_connect_interpreter_version',
+                        lambda interpreter: (3, 9))
+    assert connect.tests_connect(root, apply=True, python=sys.executable,
+                                 installer=_installer()[1], rev='3' * 40) == 1
+    assert '3.10' in capsys.readouterr().out
+    assert not (root / 'conftest.py').exists()
+
+
+def test_check_red_when_core_absent(tmp_path, capsys):
+    """A venv with only clacoto-tools: the three sandbox facts hold, recorded is red."""
+    root = _project(tmp_path)
+    venv = tmp_path / 'venv'
+    subprocess.run([sys.executable, '-m', 'venv', str(venv)],
+                   check=True, capture_output=True)
+    venv_python = venv / 'bin' / 'python'
+    subprocess.run([str(venv_python), '-m', 'pip', 'install', '--quiet', '--no-deps',
+                    str(Path(__file__).resolve().parents[2])],
+                   check=True, capture_output=True)
+    # pytest itself, copied from the launch interpreter — no network, no core.
+    import shutil as _shutil  # noqa: PLC0415
+    import sysconfig  # noqa: PLC0415
+    src_site = Path(sysconfig.get_paths()['purelib'])
+    dst_site = Path(sysconfig.get_path('purelib', vars={'base': str(venv)}))
+    for name in ('pytest', '_pytest', 'iniconfig', 'pluggy', 'packaging', 'pygments',
+                 'exceptiongroup', 'tomli', 'py', 'xdist', 'execnet'):
+        for candidate in sorted(src_site.glob(name + '*')):
+            target = dst_site / candidate.name
+            if target.exists():
+                continue
+            if candidate.is_dir():
+                _shutil.copytree(candidate, target)
+            else:
+                _shutil.copy2(candidate, target)
+    assert connect.tests_connect(root, apply=True, python=str(venv_python),
+                                 installer=lambda interpreter, specs: 0,
+                                 rev='4' * 40) == 0
+    assert connect.tests_connect(root, check=True, python=str(venv_python)) == 1
+    out = capsys.readouterr().out
+    assert 'ok - plain pytest entered the sandbox' in out
+    assert 'failed - the run was recorded for the statistics: the core is not installed' in out
