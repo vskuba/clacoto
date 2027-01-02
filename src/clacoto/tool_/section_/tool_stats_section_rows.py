@@ -662,6 +662,8 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             pair[0] += 1
             pair[1] = round(pair[1] + float(ms), 1)
             pair[2] += 1 if cmeta['budget_ms'] and float(ms) > cmeta['budget_ms'] else 0
+            if cmeta.get('budget_ms') and float(ms) > float(cmeta['budget_ms']):
+                _tool_stats_hook_last_stamp(bucket, check, 'slow', t)
 
     denies = []  # (t, session, hook, key, proj, day, hook row) — the row feeds the per-hook funnel
     allows_by_session: dict = {}
@@ -834,10 +836,10 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         # no declared follow (a plugin hook until its owner declares one) is not measured — the
         # row stays 0 and the item meta says `follow: ''`; the page must read it as silence.
         follow = str(CLACOTO_HOOK_CHECKS.get(hook, {}).get('follow') or '')
+        followed = False
         if follow == 'search':
             if search:
-                hrow[7] += 1
-                bucket['followed'] = bucket.get('followed', 0) + 1
+                followed = True
         elif follow == 'retry':
             for at, ahook, akey, _valve in allows_by_session.get(session, []):
                 if at <= t:
@@ -845,8 +847,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 if at > t + window:
                     break
                 if ahook == hook and akey == key:
-                    hrow[7] += 1
-                    bucket['followed'] = bucket.get('followed', 0) + 1
+                    followed = True
                     break
         elif follow:
             ran = False
@@ -863,8 +864,12 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 # a memory event of the session, whatever command, or plain word, carried it.
                 ran = bool(search) or any(t < at <= t + window for at in answers_by_session.get(session, []))
             if ran:
-                hrow[7] += 1
-                bucket['followed'] = bucket.get('followed', 0) + 1
+                followed = True
+        if followed:
+            hrow[7] += 1
+            bucket['followed'] = bucket.get('followed', 0) + 1
+        else:
+            _tool_stats_hook_last_stamp(bucket, hook, 'not_followed', t)
         for at, ahook, _akey, valve in allows_by_session.get(session, []):
             if at <= t:
                 continue
@@ -980,6 +985,18 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 bucket[metric] = bucket.get(metric, 0) + 1
             if step == 'land' and result == 'ok':
                 bucket['lands'] = bucket.get('lands', 0) + 1
+
+
+def _tool_stats_hook_last_stamp(bucket: dict, hook: str, field: str, stamp: float) -> None:
+    """Keep the newest timestamp of `slow` or `not_followed` per hook in a hook cell.
+
+    Search: hook last slow time, hook last not followed time, newest hook event timestamp.
+    """
+    row = bucket.setdefault('hook_last', {}).setdefault(hook, {})
+    previous = row.get(field)
+    if previous is None or stamp > previous:
+        row[field] = stamp
+
 
 def _deploy_branches(events: list) -> list:
     """The raw source branches a deploy run names; rows written before the fields give [].
