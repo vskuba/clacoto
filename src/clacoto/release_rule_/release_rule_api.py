@@ -248,6 +248,10 @@ _LINT_API_LEVELS = {
     # 36 froze no new name: it left the list — the dead `clacoto_report_page_refresh_s`,
     # whose setting changed nothing since the former report page went.
     36: (),
+    37: (
+        'clacoto.event_.event_note:event_note',
+        'clacoto.token_.token_issue:token_issue_add',
+    ),
 }
 
 def _lint_imported_frozen_names(root):

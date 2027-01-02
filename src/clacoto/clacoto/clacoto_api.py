@@ -135,7 +135,8 @@ import sys
 # Level 35 froze `clacoto_hook_widgets_agent_texts`: what every hook tells the agent.
 # Level 36 moved the frozen surface with the Settings redesign: the dead page-refresh
 # accessor (`clacoto_report_page_refresh_s`, whose setting changed nothing) left the list.
-CLACOTO_API_LEVEL = 36
+# Level 37 froze `event_note` and `token_issue_add`: the Overview answers write through them.
+CLACOTO_API_LEVEL = 37
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -255,6 +256,8 @@ CLACOTO_API_NAMES = (
     'clacoto.hook_.hook_event:clacoto_hook_events',
     'clacoto.clacoto.clacoto_journal:clacoto_journal_append',
     'clacoto.clacoto.clacoto_journal:clacoto_journal_register',
+    'clacoto.event_.event_note:event_note',
+    'clacoto.token_.token_issue:token_issue_add',
     'clacoto.commit_.commit_pr:commit_pr_retry',
     'clacoto.commit_.commit_pr:commit_pr_gh',
     'clacoto_tools.systemd_.systemd_service:systemd_service_install',
