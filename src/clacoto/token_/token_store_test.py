@@ -140,13 +140,18 @@ def test_token_addon_issue_writes_owner_only_file_and_never_overwrites_a_valid_t
     plain = token_file.read_text(encoding='utf-8').strip()
     record = token_store_read(store)['addon-one']
     assert record['sha256'] == hashlib.sha256(plain.encode()).hexdigest()
-    assert record['rights'] == ['events', 'jobs']
+    assert record['rights'] == ['events', 'jobs', 'human']
     assert plain not in json.dumps(got)
     # A second issue keeps the valid token file byte for byte.
     again = token_issue_addon_issue('addon-one', path=str(store), state_home=str(state_home), now=6.0)
     assert again['ok'] is True and again['created'] is False
     assert token_file.read_text(encoding='utf-8') == plain + '\n'
     assert token_store_read(store)['addon-one']['created'] == 5.0
+    # A record from before a new right gets the right; the token itself stays.
+    token_store_update(store, lambda tokens: (tokens['addon-one'].update(rights=['events', 'jobs']), True))
+    renewed = token_issue_addon_issue('addon-one', path=str(store), state_home=str(state_home), now=6.5)
+    assert renewed['ok'] is True and token_store_read(store)['addon-one']['rights'] == ['events', 'jobs', 'human']
+    assert token_file.read_text(encoding='utf-8') == plain + '\n'
     # A broken/missing record gets a fresh token and file.
     token_store_update(store, lambda tokens: (tokens.pop('addon-one'), True))
     rebuilt = token_issue_addon_issue('addon-one', path=str(store), state_home=str(state_home), now=7.0)
