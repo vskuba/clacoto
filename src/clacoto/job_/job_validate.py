@@ -165,7 +165,7 @@ def job_validate_time_setting(value) -> str:
     return clean
 
 
-def job_time_setting_value_is_hhmm(value) -> bool:
+def job_validate_time_is_hhmm(value) -> bool:
     """Whether a setting value is a valid `HH:MM` daily time between 00:00 and 23:59.
 
     Search: setting value is HH:MM, valid daily time setting value.

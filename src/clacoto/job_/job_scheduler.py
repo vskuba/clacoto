@@ -20,7 +20,7 @@ from clacoto.job_.job_runner import (job_runner_apply_result, job_runner_apply_s
                                      job_runner_execute)
 from clacoto.job_.job_schedule import job_schedule_after_due, job_schedule_next, job_schedule_parse
 from clacoto.job_.job_store import job_store_records, job_store_update
-from clacoto.job_.job_validate import job_time_setting_value_is_hhmm
+from clacoto.job_.job_validate import job_validate_time_is_hhmm
 
 JOB_SCHEDULER_RUNS_MAX = 2
 
@@ -267,7 +267,7 @@ class JobScheduler:
             value = self._setting_get(key)
         except Exception:                                     # noqa: BLE001 — a bad setting keeps its schedule
             return schedule
-        if not job_time_setting_value_is_hhmm(value):
+        if not job_validate_time_is_hhmm(value):
             return schedule
         hour, minute = value.strip().split(':')
         return f'daily {int(hour):02d}:{int(minute):02d}'

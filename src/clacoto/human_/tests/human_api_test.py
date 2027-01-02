@@ -25,29 +25,6 @@ def api(tmp_path, monkeypatch):
     thread.join(timeout=5)
 
 
-def _token(name, rights='human'):
-    return token_issue_add(name, rights=rights)['token']
-
-
-def _request(port, method, path, body=None, token=''):
-    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
-    headers = {'Content-Type': 'application/json'}
-    if token:
-        headers['Authorization'] = 'Bearer ' + token
-    connection.request(method, path, body=json.dumps(body) if body is not None else None,
-                       headers=headers)
-    response = connection.getresponse()
-    data = json.loads(response.read().decode('utf-8'))
-    connection.close()
-    return response.status, data
-
-
-def _body(what='Deploy?', **overrides):
-    body = {'what': what, 'why': 'A person must choose', 'recommendation': 'Ask first'}
-    body.update(overrides)
-    return body
-
-
 def test_add_list_answer_and_duplicate(api):
     """Add, list open and answered, answer yes, and the duplicate keeps its id."""
     port = api['port']
@@ -104,3 +81,28 @@ def test_right_is_required_and_source_is_the_token_owner(api):
     alice = _token('alice')
     status, data = _request(port, 'POST', '/api/human-decisions', _body(source='mallory'), alice)
     assert status == 201 and data['question']['source'] == 'alice'
+
+
+def _token(name, rights='human'):
+    return token_issue_add(name, rights=rights)['token']
+
+
+def _request(port, method, path, body=None, token=''):
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+    headers = {'Content-Type': 'application/json'}
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    connection.request(method, path, body=json.dumps(body) if body is not None else None,
+                       headers=headers)
+    response = connection.getresponse()
+    data = json.loads(response.read().decode('utf-8'))
+    connection.close()
+    return response.status, data
+
+
+def _body(what='Deploy?', **overrides):
+    body = {'what': what, 'why': 'A person must choose', 'recommendation': 'Ask first'}
+    body.update(overrides)
+    return body
+
+

@@ -95,28 +95,6 @@ def human_decision_answer(id, answer, token_file='', token='', timeout=None) -> 
         return {'ok': False, 'question': None, 'error': 'question was not answered'}
 
 
-def _human_decision_request(method, path, body, token_text, timeout) -> tuple:
-    """One API call inside the timeout; answers `(status, JSON object or {})`."""
-    port = api_server_port_resolve()
-    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=timeout)
-    try:
-        headers = {'Authorization': 'Bearer ' + token_text}
-        raw = None
-        if body is not None:
-            raw = json.dumps(body, ensure_ascii=False).encode('utf-8')
-            headers['Content-Type'] = 'application/json'
-        connection.request(method, path, body=raw, headers=headers)
-        response = connection.getresponse()
-        text = response.read()
-        try:
-            data = json.loads(text.decode('utf-8')) if text else {}
-        except (UnicodeDecodeError, ValueError):
-            data = {}
-        return response.status, data if isinstance(data, dict) else {}
-    finally:
-        connection.close()
-
-
 def human_decision_main(argv=None) -> int:
     """CLI: add, list or answer human decision questions from the terminal.
 
@@ -172,6 +150,30 @@ def human_decision_main(argv=None) -> int:
         return 1
     parser.print_help(sys.stderr)
     return 1
+
+
+def _human_decision_request(method, path, body, token_text, timeout) -> tuple:
+    """One API call inside the timeout; answers `(status, JSON object or {})`."""
+    port = api_server_port_resolve()
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=timeout)
+    try:
+        headers = {'Authorization': 'Bearer ' + token_text}
+        raw = None
+        if body is not None:
+            raw = json.dumps(body, ensure_ascii=False).encode('utf-8')
+            headers['Content-Type'] = 'application/json'
+        connection.request(method, path, body=raw, headers=headers)
+        response = connection.getresponse()
+        text = response.read()
+        try:
+            data = json.loads(text.decode('utf-8')) if text else {}
+        except (UnicodeDecodeError, ValueError):
+            data = {}
+        return response.status, data if isinstance(data, dict) else {}
+    finally:
+        connection.close()
+
+
 
 
 if __name__ == '__main__':

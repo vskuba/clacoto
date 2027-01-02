@@ -13,13 +13,6 @@ from clacoto.human_.human_store import (human_store_add, human_store_answer,
                                         human_store_path, human_store_read)
 
 
-def _add(tmp_path, what='Deploy to production?', why='A person must choose',
-         recommendation='Ask first', **kwargs):
-    kwargs.setdefault('now', 1000.0)
-    kwargs.setdefault('target', str(tmp_path / 'human_decisions.json'))
-    return human_store_add(what, why, recommendation, **kwargs)
-
-
 def test_add_stores_a_question_and_returns_it(tmp_path):
     """An added question keeps every field, open, with no answer yet."""
     got = _add(tmp_path, project='demo', source='alice')
@@ -134,3 +127,12 @@ def test_store_is_bounded(tmp_path, monkeypatch):
         _add(tmp_path, what=what, now=1000.0 + index)
     assert [one['what'] for one in human_store_read(target)] == ['Two?', 'Three?', 'Four?']
     assert os.path.exists(target)
+
+
+def _add(tmp_path, what='Deploy to production?', why='A person must choose',
+         recommendation='Ask first', **kwargs):
+    kwargs.setdefault('now', 1000.0)
+    kwargs.setdefault('target', str(tmp_path / 'human_decisions.json'))
+    return human_store_add(what, why, recommendation, **kwargs)
+
+

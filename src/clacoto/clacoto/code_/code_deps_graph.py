@@ -40,7 +40,7 @@ from clacoto.code_.code_import_prefix import (CODE_IMPORT_PREFIX_DOTTED,
 CODE_DEPS_CORE = ('tool_', 'project', 'code_', 'deploy_', 'cct', 'commit_', 'claude_',
                   'claude_hook', 'claude_plugin', 'docs_', 'event_', 'pipeline_', 'widget_',
                   'settings_', 'check_', 'data_', 'hook_', 'precheck_', 'release_rule_',
-                  'api_', 'job_', 'service_', 'token_')
+                  'api_', 'job_', 'service_', 'token_', 'human_')
 
 # The consumer project's adapter to the layer: the fixed-name package in
 # `.clacoto/tools/` (env registry, services registry, the find wrapper). In a project

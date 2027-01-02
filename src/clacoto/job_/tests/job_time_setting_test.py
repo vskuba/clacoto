@@ -10,54 +10,6 @@ from clacoto.job_.job_scheduler import JobScheduler
 from clacoto.job_.job_store import job_store_read, job_store_update
 
 
-def _at(hour, minute=0, day_offset=0):
-    """The epoch of a local wall time today (or `day_offset` days ahead)."""
-    base = datetime.now().replace(hour=hour, minute=minute, second=0, microsecond=0)
-    return (base + timedelta(days=day_offset)).timestamp()
-
-
-def _job(**over):
-    job = {'name': 'inspect', 'owner': 'owner', 'title': 'Inspect', 'command': ['/bin/sh'],
-           'schedule': 'daily 04:00', 'timeout': 60, 'created': 1.0, 'updated': 1.0,
-           'next_due': _at(4), 'runs': [], 'failing': False, 'last_failure': '',
-           'last_start': None, 'last_status': '', 'time_setting': 'overview.inspect_time'}
-    job.update(over)
-    return job
-
-
-def _put(path, job):
-    def change(records):
-        records.setdefault(job['owner'], {})[job['name']] = dict(job)
-        return True, True
-    job_store_update(change, str(path))
-
-
-def _scheduler(path, clock, values):
-    def execute(job, now=None):
-        return {'start': now(), 'seconds': 0.0, 'status': 'ok', 'summary': 'fine',
-                'events': [], 'timed_out': False, 'failure_key': '', 'reason': ''}
-    return JobScheduler(now=lambda: clock[0], poll_s=0.01, store_path=str(path),
-                        execute=execute, apply_result=_no_apply, script_events=_no_script,
-                        setting_get=lambda key: values[key])
-
-
-def _no_apply(owner, name, result, journal_path='', now=None, expected_created=None, store_path=''):
-    return {'stored': True, 'event_ids': []}
-
-
-def _no_script(owner, result, journal_path='', now=None):
-    return []
-
-
-def _wait_gone(scheduler, timeout=5.0):
-    limit = time.time() + timeout
-    while time.time() < limit:
-        if not scheduler.running('owner', 'inspect'):
-            return
-        time.sleep(0.005)
-    raise AssertionError('job run did not finish')
-
-
 def test_record_time_setting_defaults_and_validates(tmp_path):
     """JobRecord carries `time_setting`, default empty; a bad key name is refused."""
     record = JobRecord(name='inspect', title='Inspect', command='inspect-overview')
@@ -120,3 +72,55 @@ def test_no_next_due_uses_the_setting_time_first(tmp_path):
     scheduler = _scheduler(path, clock, values)
     assert scheduler.tick() == []
     assert job_store_read(path)['owner']['inspect']['next_due'] == _at(6)
+
+
+def _at(hour, minute=0, day_offset=0):
+    """The epoch of a local wall time today (or `day_offset` days ahead)."""
+    base = datetime.now().replace(hour=hour, minute=minute, second=0, microsecond=0)
+    return (base + timedelta(days=day_offset)).timestamp()
+
+
+
+
+def _job(**over):
+    job = {'name': 'inspect', 'owner': 'owner', 'title': 'Inspect', 'command': ['/bin/sh'],
+           'schedule': 'daily 04:00', 'timeout': 60, 'created': 1.0, 'updated': 1.0,
+           'next_due': _at(4), 'runs': [], 'failing': False, 'last_failure': '',
+           'last_start': None, 'last_status': '', 'time_setting': 'overview.inspect_time'}
+    job.update(over)
+    return job
+
+
+def _put(path, job):
+    def change(records):
+        records.setdefault(job['owner'], {})[job['name']] = dict(job)
+        return True, True
+    job_store_update(change, str(path))
+
+
+def _scheduler(path, clock, values):
+    def execute(job, now=None):
+        return {'start': now(), 'seconds': 0.0, 'status': 'ok', 'summary': 'fine',
+                'events': [], 'timed_out': False, 'failure_key': '', 'reason': ''}
+    return JobScheduler(now=lambda: clock[0], poll_s=0.01, store_path=str(path),
+                        execute=execute, apply_result=_no_apply, script_events=_no_script,
+                        setting_get=lambda key: values[key])
+
+
+def _no_apply(owner, name, result, journal_path='', now=None, expected_created=None, store_path=''):
+    return {'stored': True, 'event_ids': []}
+
+
+def _no_script(owner, result, journal_path='', now=None):
+    return []
+
+
+def _wait_gone(scheduler, timeout=5.0):
+    limit = time.time() + timeout
+    while time.time() < limit:
+        if not scheduler.running('owner', 'inspect'):
+            return
+        time.sleep(0.005)
+    raise AssertionError('job run did not finish')
+
+
