@@ -136,7 +136,8 @@ import sys
 # Level 36 moved the frozen surface with the Settings redesign: the dead page-refresh
 # accessor (`clacoto_report_page_refresh_s`, whose setting changed nothing) left the list.
 # Level 37 froze `event_note`: the Overview answers write through it.
-CLACOTO_API_LEVEL = 37
+# Level 38 froze the Human decisions answer and the job store reads the Inspect Overview run uses.
+CLACOTO_API_LEVEL = 38
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -173,6 +174,10 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_schema_version',
     'clacoto.clacoto.clacoto_report:clacoto_report_result_cases',
     'clacoto.clacoto.clacoto_report:clacoto_report_sections',
+    'clacoto.human_.human_decision:human_decision_answer',
+    'clacoto.job_.job_store:job_store_read',
+    'clacoto.job_.job_store:job_store_update',
+    'clacoto.job_.job_validate:job_validate_time_is_hhmm',
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_collect',
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_contract',
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_group_default',
