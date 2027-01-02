@@ -173,25 +173,6 @@ def tool_stats_tests_remarkable_collect(journal: list, items: dict) -> None:
     items['remarkable'] = {f"{row['t']:.3f}|{row['caller']}": row for row in keep}
 
 
-def _tests_heavy_limits() -> tuple:
-    """The slow/heavy thresholds from the Tests tab settings; defaults 10 s and 200 MiB.
-
-    Search: heavy limits settings slow_seconds memory_mib collector.
-    """
-    slow, mem = 10.0, 200.0
-    try:
-        from clacoto_tools.config_.config_setting import config_setting_get  # noqa: PLC0415
-        got_slow = config_setting_get('tests.slow_seconds')
-        got_mem = config_setting_get('tests.memory_mib')
-        if isinstance(got_slow, (int, float)) and not isinstance(got_slow, bool):
-            slow = float(got_slow)
-        if isinstance(got_mem, (int, float)) and not isinstance(got_mem, bool):
-            mem = float(got_mem)
-    except Exception:                        # noqa: BLE001 — the limits must not break the page
-        pass
-    return max(0.0, slow), max(0.0, mem)
-
-
 def tool_stats_tests_heavy_collect(journal: list, items: dict) -> None:
     """Fill the item maps `heavy` (one observation per heavy test per run) and `heavy_limits`.
 
@@ -449,6 +430,25 @@ def tool_stats_tests_coverage_record(records: list, journal_path: str = '') -> N
                                    project=repo, path=journal_path)
     except Exception:                                       # noqa: BLE001 — history is optional
         pass
+
+def _tests_heavy_limits() -> tuple:
+    """The slow/heavy thresholds from the Tests tab settings; defaults 10 s and 200 MiB.
+
+    Search: heavy limits settings slow_seconds memory_mib collector.
+    """
+    slow, mem = 10.0, 200.0
+    try:
+        from clacoto_tools.config_.config_setting import config_setting_get  # noqa: PLC0415
+        got_slow = config_setting_get('tests.slow_seconds')
+        got_mem = config_setting_get('tests.memory_mib')
+        if isinstance(got_slow, (int, float)) and not isinstance(got_slow, bool):
+            slow = float(got_slow)
+        if isinstance(got_mem, (int, float)) and not isinstance(got_mem, bool):
+            mem = float(got_mem)
+    except Exception:                        # noqa: BLE001 — the limits must not break the page
+        pass
+    return max(0.0, slow), max(0.0, mem)
+
 
 def _tests_run_record(event: dict) -> dict:
     """One live `tests.run` event as a suite-run record.
