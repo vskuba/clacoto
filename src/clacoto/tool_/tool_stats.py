@@ -2658,12 +2658,37 @@ def _tool_stats_family_days(model: dict, source: str, days: list) -> list:
     return sorted({str(d)[:10] for d in days})
 
 
+def _tool_stats_merge_newest(dst: dict, src: dict) -> None:
+    """Merge nested timestamp maps into `dst`, keeping the newest value at every leaf.
+
+    Search: merge newest timestamp maps, aggregate hook last times, nested dict item merge.
+    """
+    for key, value in src.items():
+        if isinstance(value, dict):
+            sub = dst.get(key)
+            if not isinstance(sub, dict):
+                sub = dst[key] = {}
+            _tool_stats_merge_newest(sub, value)
+            continue
+        previous = dst.get(key)
+        if previous is None:
+            dst[key] = value
+            continue
+        try:
+            if value > previous:
+                dst[key] = value
+        except TypeError:
+            dst[key] = value
+
+
 def _tool_stats_aggregate(model: dict, section_id: str, days: list, project: str = '') -> dict:
     """Sum a section's buckets over days (one project or all): metrics, merged item tuples, session union.
 
     The JS aggregator in the layout mirrors this exactly — the terminal and the page must not drift.
     `tool_durs` (per-tool run-duration lists) concatenates rather than sums, so the page can take
     the median/p95 over any interval; the quantile helper `_tool_stats_quantile` mirrors the JS one.
+    A nested dict item row (the hooks section's `hook_last` timestamps) merges field by field,
+    keeping the newest value instead of summing times.
     """
     sec = next((s for s in model.get('sections') or [] if s.get('id') == section_id), None)
     if sec is None:   # a feed (model['feeds'][id]) — data no page draws; the JS mirror never reads feeds
@@ -2689,6 +2714,11 @@ def _tool_stats_aggregate(model: dict, section_id: str, days: list, project: str
                             cur = dst.setdefault(item_key, [0] * len(row))
                             for i, v in enumerate(row):
                                 cur[i] += v
+                        elif isinstance(row, dict):
+                            cur = dst.get(item_key)
+                            if not isinstance(cur, dict):
+                                cur = dst[item_key] = {}
+                            _tool_stats_merge_newest(cur, row)
                         else:
                             dst[item_key] = dst.get(item_key, 0) + row
                 elif isinstance(value, list):
