@@ -340,10 +340,10 @@ def test_the_tools_package_rows_are_the_seams_the_card_named():
     assert rows['loop.universal_min_occurrences'].default == 0
     assert rows['loop.universal_min_sessions'].default == 0
     assert rows['loop.universal_min_days'].default == 0
-    for key in tools_keys - {
-            'tests.workers', 'tests.memory_limit_mb', 'tests.dist', 'tests.fast',
-            'tests.slots', 'tests.sandbox_keep_failed', 'tests.sandbox_keep_max_age_hours'}:
+    for key in (one for one in tools_keys if not one.startswith('tests.')):
         assert rows[key].owner == 'config_/config_retro.py'
+    for key in ('tests.slow_seconds', 'tests.memory_mib'):
+        assert rows[key].owner == 'tests_/tests_isolation.py'
     for key in ('tests.memory_limit_mb', 'tests.dist', 'tests.workers', 'tests.fast'):
         assert rows[key].owner == 'tests_/tests_budget.py'
 
