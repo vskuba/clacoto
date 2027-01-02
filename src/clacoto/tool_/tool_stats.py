@@ -96,6 +96,7 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STAT
                                            tool_stats_base_recent_rows, tool_stats_base_window,
                                            tool_stats_base_windows, tool_stats_base_project_key)
 from clacoto.tool_.tool_stats_changes import tool_stats_changes_badge_days
+from clacoto.tool_.tool_stats_row_answers import tool_stats_row_answers
 from clacoto.tool_.tool_unused import tool_unused_days
 from clacoto.tool_.tool_usage import (TOOL_USAGE_LAYER_PREFIX, TOOL_USAGE_SERVICE_PREFIXES,
                                       tool_usage_journal_event_actor, tool_usage_event_live,
@@ -121,7 +122,9 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 180
-TOOL_STATS_MODEL_VERSION = 68  # 68: an event row carries `fixed_note` and `fixed_by`;
+TOOL_STATS_MODEL_VERSION = 69  # 69: `meta.row_answers` carries the newest answered
+                               #     `event.note` per `overview:` subject (kept 90 days);
+                               # 68: an event row carries `fixed_note` and `fixed_by`;
                                # 67: a failed suite run carries `fixed_t` (the first later
                                #     green run of the whole suite), `meta.badge_days` the days
                                #     of a processed error;
@@ -883,6 +886,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'generated_text': datetime.fromtimestamp(now).strftime('%d.%m.%Y %H:%M'),
             'unused_days': tool_unused_days(),
             'badge_days': tool_stats_changes_badge_days(),
+            'row_answers': tool_stats_row_answers(journal_all, now),
             'window_days': days or len(day_list), 'since': since_ts, 'until': now,
             'interval': interval or _tool_stats_default_interval(data_first, day_list),
             'data_first': data_first,

@@ -124,6 +124,12 @@ included), then leaves Errors in every interval. The model carries the number in
 `meta.badge_days.error_processed`. The Errors tab count and the verdict strip count only
 non-processed tools; the failing-runs charts keep every failure.
 
+The answers a person wrote for the Overview error rows ride in `meta.row_answers`:
+`{subject: {'t', 'note'}}` of the newest `event.note` with `closes` and `answered` per
+`overview:` subject, kept 90 days (`tool_stats_row_answers`). A failed lekalo14 run and a
+failed deploy step also carry `fixed_t`, the first later passing run of the same project
+or repository, beside the failed test runs that already had it.
+
 Tool dates have two records. The window fields keep their names: `added` (the first commit inside
 the window; absent from a shallow repository, whose boundary is not a birth), `commits`, `last`,
 `git` and `cids`. An installed copy without usable git (site-packages, a plugin cache, a shallow
@@ -292,9 +298,10 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          596151f6
+page          0308bb8f
 tool_stable_test_clock 48b296a7
 tool_stats    ff4584c6
 tool_stats_changes 3aa61fd4
+tool_stats_row_answers 36e9ee52  unverified
 tool_stats_tokens 02af7c97
 -->
