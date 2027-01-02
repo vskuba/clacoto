@@ -56,6 +56,17 @@ makes no row and no count of its own. An alert without a subject of its own is a
 under the derived subject `row:<area>/<project>/<title>`, which the page and the command
 build the same way.
 
+The same answer closes a row of an Overview error panel: a note with `closes: true` and
+`answered: true` under a subject `overview:<panel>/<row key>` (the key is the run, the
+repository-moment-step, the hook, the project-rule or the card id) rides in
+`meta.row_answers`, newest per subject, kept 90 days. A subject longer than 160 characters
+is cut and ends with the first eight hex digits of the SHA-256 of the whole key, so two
+collections of the same data give the same short id. The nightly agent marks such rows
+through `stats_overview --done <id> --note "what was done"`, which writes through this
+same `event_note` and nothing else. A code-lint answer carries the findings at the answer
+in the subject's value (`:<findings>`), the one place the note's public API has no field
+of its own, so a grown number of findings opens the rule at once.
+
 ## 3. How it works
 
 `event_note` checks the form once (`event_note_check`), resolves the token owner, posts to
@@ -114,7 +125,7 @@ caller's home and keep the time they happened. An unknown token is refused at on
 queued. A broken JSON file stays in the outbox and counts as failed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          93a0c00a
+page          dda638a1
 event_answer  37cc0346  unverified
 event_core    5a0fccd8  unverified
 event_machine df3277da  unverified
