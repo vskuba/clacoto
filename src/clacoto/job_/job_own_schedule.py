@@ -27,60 +27,6 @@ from clacoto.job_.job_store import (job_store_lock, job_store_path, job_store_re
 JOB_OWN_SCHEDULE_NAME = 'job-schedules.json'
 
 
-def _job_own_schedule_path(store_path='') -> Path:
-    """The person's schedule file beside a job store path (or the home store)."""
-    base = Path(store_path) if store_path else job_store_path()
-    return base.with_name(JOB_OWN_SCHEDULE_NAME)
-
-
-def _job_own_schedule_clean(data) -> dict:
-    """Validate the whole file; any malformed owner, job or entry makes the read empty."""
-    if not isinstance(data, dict):
-        raise ValueError('job schedules are unreadable')
-    clean = {}
-    for owner, jobs in data.items():
-        if not isinstance(owner, str) or not owner or not isinstance(jobs, dict):
-            raise ValueError('job schedules are unreadable')
-        clean_jobs = {}
-        for name, entry in jobs.items():
-            if not isinstance(name, str) or not name or not isinstance(entry, dict):
-                raise ValueError('job schedules are unreadable')
-            if set(entry) != {'schedule', 't'}:
-                raise ValueError('job schedules are unreadable')
-            text = entry.get('schedule')
-            if not isinstance(text, str) or not text.strip():
-                raise ValueError('job schedules are unreadable')
-            parsed = job_schedule_parse(text)
-            if parsed is None:
-                raise ValueError('job schedules are unreadable')
-            stamp = entry.get('t')
-            if isinstance(stamp, bool) or not isinstance(stamp, (int, float)) \
-                    or not math.isfinite(float(stamp)):
-                raise ValueError('job schedules are unreadable')
-            clean_jobs[name] = {'schedule': parsed['text'], 't': float(stamp)}
-        clean[owner] = clean_jobs
-    return clean
-
-
-def _job_own_schedule_file_read(path: Path) -> dict:
-    """Read one schedule file; a missing or broken file is `{}`."""
-    try:
-        return _job_own_schedule_clean(json.loads(path.read_text(encoding='utf-8')))
-    except (OSError, ValueError, TypeError):
-        return {}
-
-
-def _job_own_schedule_write(path: Path, schedules: dict) -> None:
-    """Replace the schedule file atomically at mode 0600; caller holds the lock."""
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.parent.chmod(0o700)
-        text = json.dumps(schedules, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
-        file_write_atomic(str(path), text, mode=0o600)
-    except OSError as bad:
-        raise ValueError('job schedules could not be written') from bad
-
-
 def job_own_schedule_read(store_path='') -> dict:
     """Read all person schedules: `{owner: {name: {'schedule', 't'}}}`; bad or missing is `{}`.
 
@@ -205,3 +151,57 @@ def job_own_schedule_set(owner, name, schedule, now=None, store_path='') -> dict
     except Exception as bad:                            # noqa: BLE001 — the caller gets a reason
         answer['error'] = f'job schedule was not saved: {bad}'
         return answer
+
+
+def _job_own_schedule_path(store_path='') -> Path:
+    """The person's schedule file beside a job store path (or the home store)."""
+    base = Path(store_path) if store_path else job_store_path()
+    return base.with_name(JOB_OWN_SCHEDULE_NAME)
+
+
+def _job_own_schedule_clean(data) -> dict:
+    """Validate the whole file; any malformed owner, job or entry makes the read empty."""
+    if not isinstance(data, dict):
+        raise ValueError('job schedules are unreadable')
+    clean = {}
+    for owner, jobs in data.items():
+        if not isinstance(owner, str) or not owner or not isinstance(jobs, dict):
+            raise ValueError('job schedules are unreadable')
+        clean_jobs = {}
+        for name, entry in jobs.items():
+            if not isinstance(name, str) or not name or not isinstance(entry, dict):
+                raise ValueError('job schedules are unreadable')
+            if set(entry) != {'schedule', 't'}:
+                raise ValueError('job schedules are unreadable')
+            text = entry.get('schedule')
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError('job schedules are unreadable')
+            parsed = job_schedule_parse(text)
+            if parsed is None:
+                raise ValueError('job schedules are unreadable')
+            stamp = entry.get('t')
+            if isinstance(stamp, bool) or not isinstance(stamp, (int, float)) \
+                    or not math.isfinite(float(stamp)):
+                raise ValueError('job schedules are unreadable')
+            clean_jobs[name] = {'schedule': parsed['text'], 't': float(stamp)}
+        clean[owner] = clean_jobs
+    return clean
+
+
+def _job_own_schedule_file_read(path: Path) -> dict:
+    """Read one schedule file; a missing or broken file is `{}`."""
+    try:
+        return _job_own_schedule_clean(json.loads(path.read_text(encoding='utf-8')))
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _job_own_schedule_write(path: Path, schedules: dict) -> None:
+    """Replace the schedule file atomically at mode 0600; caller holds the lock."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.chmod(0o700)
+        text = json.dumps(schedules, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
+        file_write_atomic(str(path), text, mode=0o600)
+    except OSError as bad:
+        raise ValueError('job schedules could not be written') from bad

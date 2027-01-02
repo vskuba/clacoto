@@ -157,6 +157,7 @@ def test_job_record_description_is_not_stored_and_validates(tmp_path):
 
 
 def _job(**over):
+    """Build a job record; deliberately duplicated local helper for this test family."""
     job = {'name': 'j', 'owner': 'owner', 'title': 'Job', 'command': ['/bin/sh'],
            'schedule': 'every 5 min', 'timeout': 5, 'created': 1.0, 'updated': 1.0,
            'next_due': 100.0, 'runs': [], 'failing': False, 'last_failure': '',
@@ -166,6 +167,7 @@ def _job(**over):
 
 
 def _put(path, job):
+    """Store one job on a scratch path; deliberately duplicated local helper."""
     def change(records):
         records.setdefault(job['owner'], {})[job['name']] = dict(job)
         return True, True
@@ -174,14 +176,17 @@ def _put(path, job):
 
 def _no_apply(owner, name, result, journal_path='', now=None, expected_created=None,
               store_path=''):
+    """A no-op result applier for the scheduler; deliberately duplicated local helper."""
     return {'stored': True, 'event_ids': []}
 
 
 def _no_script(owner, result, journal_path='', now=None):
+    """No script events for the scheduler; deliberately duplicated local helper."""
     return []
 
 
 def _wait_gone(scheduler, owner='owner', name='j', timeout=5.0):
+    """Wait for a run to finish; deliberately duplicated local helper."""
     limit = time.time() + timeout
     while time.time() < limit:
         if not scheduler.running(owner, name):
