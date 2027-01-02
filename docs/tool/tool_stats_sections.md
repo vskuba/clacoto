@@ -224,6 +224,18 @@ second_try]`; `dur_from` names the event durations for the median/p95 chart; a h
 "Valve right after deny" flags an `allow` released by a valve within 10 minutes of a deny of the same hook in the same session. The section reports values and their change against the
 previous interval; no target threshold is attached to followed denies, valve after deny or hook over budget.
 
+Each `data[<day>][<project>]` cell also carries `hook_last`: `{<hook>: {"slow": <epoch seconds>,
+"not_followed": <epoch seconds>}}`. Each of the two times is present only when it happened on that
+day in that project, and `hook_last` itself is absent when empty. `slow` is the newest check run of
+that hook above the `budget_ms` the model publishes for the check (`items.checks[<hook>].budget_ms`,
+read as the page's `meta.checks`), strictly `ms > budget_ms`; a hook without a budget has no `slow`.
+`not_followed` is the newest deny of that hook that the follow rule above did not count as followed
+— the same rule that fills the per-hook row, never a second one. Hook names are the keys of
+`tool_durs` for `slow` and the keys of `hooks` for `not_followed` in the same cell. Aggregating days
+or projects keeps the newest time per field and never sums the times. The hooks section reads the
+unified journal live and has no parsed-day cache of its own; the whole-model cache in `stats.json`
+is gated by `TOOL_STATS_MODEL_VERSION`, so an old cached model is rebuilt on the next collection.
+
 `tool_stats_lekalo14` fills the section `lekalo14` from the `lekalo14.check` events (`deploy_lekalo14`):
 runs, failed runs, errors and seconds of a day are sums, the size of a description is the last run's;
 `items.runs` holds the newest 500, `items.roots` the folder of each repository.
@@ -300,7 +312,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f8d34f94
+page          2deda760
 tool_stats_lekalo14 a9f0dffb
 tool_stats_lint 431240d5
 tool_stats_memory d94ccfc6
