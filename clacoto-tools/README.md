@@ -91,6 +91,17 @@ pytest_plugins = ['clacoto_tools.tests_.tests_isolation']   # module level, unco
 Without it your tests run against the machine's real home; `deploy_precheck`'s `isolation` line
 stops a repo that never declared it.
 
+Or let one command do the declaring — `tests_connect` prints the plan, then `--apply` adds
+the import-guarded block to the root conftest, the package to the development dependencies,
+and installs it into the project's interpreter; `--check` proves the connection:
+
+```bash
+python -m clacoto_tools.tests_.tests_connect --apply
+python -m clacoto_tools.tests_.tests_connect --check
+```
+
+The guide is [`docs/guide/connect_test_sandbox.md`](docs/guide/connect_test_sandbox.md).
+
 ## Layout
 
 ```

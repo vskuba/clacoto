@@ -48,5 +48,17 @@ in the project: connect the layer here. The layer is a git submodule, so step 0 
 
 5. Check: `cct find "page screenshot"` should return candidates.
 
+6. Optional, asked and never done by itself: the test sandbox. When the project has a pytest suite,
+   offer to connect it — one command adds the import-guarded isolation block to the root conftest,
+   the package to the development dependencies, and installs it into the project's interpreter:
+
+   ```bash
+   python -m clacoto_tools.tests_.tests_connect --apply
+   python -m clacoto_tools.tests_.tests_connect --check
+   ```
+
+   On a yes, run `--apply` and then `--check`; on a no, say nothing more. Details —
+   `clacoto-tools/docs/guide/connect_test_sandbox.md` of the layer.
+
 Details — `docs/guide/getting_started.md` and `docs/guide/plugin.md` of the layer (the link in the plugin cache:
 `${CLAUDE_PLUGIN_ROOT}/docs/`).

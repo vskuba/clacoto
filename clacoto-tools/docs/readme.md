@@ -8,6 +8,7 @@ Search: clacoto tools documentation index, find a tool by topic, universal tools
 ## 1. Guide
 | Page | What it is about | Main point |
 |------|------------------|------------|
+| [`guide/connect_test_sandbox.md`](guide/connect_test_sandbox.md) | Connect the test sandbox — one command gives a Python project an isolated test run | Any Python project can be told "there is a test sandbox, connect it and use it", and one command does it: a plain `pytest` then runs with a temporary home… |
 | [`guide/your_collection.md`](guide/your_collection.md) | Your own collection — a Python package the core discovers through clacoto.collections | A tool collection is a regular Python package registered under the `clacoto.collections` entry-point group and discovered by the core only through that group. |
 
 ## 2. Tool

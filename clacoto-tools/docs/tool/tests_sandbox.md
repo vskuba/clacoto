@@ -217,8 +217,23 @@ The test step of a landing — [`tool/deploy_integrate.md`](../../../docs/tool/d
 - Explicit paths, filtered runs, non-pytest commands, and trees without a seam subscriber pass
   through unchanged.
 
+## 13. Connecting a project from scratch
+
+A project that never heard of Clacoto connects with one command, `tests_connect` — the
+plan, the marked conftest block, the development dependency and the install into the
+project's own interpreter, then `--check` proving a plain `pytest` entered the sandbox:
+
+```bash
+python -m clacoto_tools.tests_.tests_connect --apply
+python -m clacoto_tools.tests_.tests_connect --check
+```
+
+The guide [`connect_test_sandbox`](../guide/connect_test_sandbox.md) is the whole job:
+for whom, what changes, what may break at the first connection, and how to undo it. This
+page stays the reference for the sandbox shape; the connection only switches it on.
+
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          385a9da7
+page          dc58913c
 tests_budget  a56e59ca
 tests_sandbox f862ae5e
 -->

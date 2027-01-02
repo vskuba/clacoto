@@ -69,6 +69,17 @@ PYTHONPATH=.clacoto/core .venv/bin/python -m clacoto.tool_.tool_find "send a mes
 Nothing found — `cct find --map` shows the namespace map: what lives where and under which
 descriptions.
 
+Any Python project can be given the test sandbox with one command — plan, then `--apply`,
+then `--check` proving a plain `pytest` entered the sandbox (temporary home, real home
+read-only, run recorded for the statistics):
+
+```bash
+python -m clacoto_tools.tests_.tests_connect --apply
+python -m clacoto_tools.tests_.tests_connect --check
+```
+
+The guide is [`clacoto-tools/docs/guide/connect_test_sandbox.md`](clacoto-tools/docs/guide/connect_test_sandbox.md).
+
 ## Where to go next
 
 - [`docs/guide/getting_started.md`](docs/guide/getting_started.md) — the full path: search over your own

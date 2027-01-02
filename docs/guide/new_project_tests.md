@@ -91,3 +91,19 @@ database cleanup runs after each test.
 | `Event loop is closed` | The database pool was not closed after the test; use the harness `db_pool` fixture. |
 | `BASE_URL` points at 8000 | The suite did not set it, or it used the container port; set it from `UVICORN_PORT` on the host. |
 | A negative permission test passes without checking | The catalog was connected only in `lifespan`; connect it at import. |
+
+## 6. Already a Python project? Connect the test sandbox
+
+A project that already has a `pytest` suite does not need the panel harness above to get the
+sandbox. One command connects it — plan first, then `--apply`, then `--check` proving a plain
+`pytest` entered the sandbox:
+
+```bash
+python -m clacoto_tools.tests_.tests_connect --apply
+python -m clacoto_tools.tests_.tests_connect --check
+```
+
+The command adds one marked, import-guarded block to the root conftest and the package to
+the development dependencies only. The full job — what changes, what may break at the first
+connection, how to undo it — is on the
+[`connect_test_sandbox`](../../clacoto-tools/docs/guide/connect_test_sandbox.md) guide.
