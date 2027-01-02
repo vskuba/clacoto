@@ -38,28 +38,6 @@ def tool_stats_lekalo14_rule(text: str) -> str:
     return short[:1].upper() + short[1:] if short else text
 
 
-def _lekalo14_fixed_times(journal: list) -> dict:
-    """`id(event) -> fixed_t` for every failed `lekalo14.check` event, in one pass.
-
-    Search: fixed time of a failed pattern check, first later passing run, one pass newest oldest.
-
-    Newest to oldest, per project the earliest passing run seen so far (a passing run
-    replaces it for older runs); a failed run takes the one seen so far, or `None`. A passing
-    run before the failed one and one of another project never fix it.
-    """
-    earliest_pass: dict = {}
-    fixed: dict = {}
-    for event in sorted((one for one in journal if one.get('kind') == TOOL_STATS_LEKALO14_KIND),
-                        key=lambda one: float(one.get('t') or 0), reverse=True):
-        payload = event.get('payload') or {}
-        project = _tool_stats_repo_name(str(event.get('cwd') or ''), str(payload.get('repo') or ''))
-        if bool(payload.get('ok')):
-            earliest_pass[project] = float(event.get('t') or 0)
-        else:
-            fixed[id(event)] = earliest_pass.get(project)
-    return fixed
-
-
 def tool_stats_lekalo14_collect(journal: list, data: dict, items: dict, bucket_key=None) -> None:
     """Fill the section's day×project buckets, `items.runs` (newest first) and `items.roots`, all in place.
 
@@ -108,3 +86,27 @@ def tool_stats_lekalo14_collect(journal: list, data: dict, items: dict, bucket_k
     newest = sorted(rows.items(), key=lambda one: -one[1]['t'])[:TOOL_STATS_LEKALO14_RUNS_CAP]
     rows.clear()
     rows.update(newest)
+
+
+def _lekalo14_fixed_times(journal: list) -> dict:
+    """`id(event) -> fixed_t` for every failed `lekalo14.check` event, in one pass.
+
+    Search: fixed time of a failed pattern check, first later passing run, one pass newest oldest.
+
+    Newest to oldest, per project the earliest passing run seen so far (a passing run
+    replaces it for older runs); a failed run takes the one seen so far, or `None`. A passing
+    run before the failed one and one of another project never fix it.
+    """
+    earliest_pass: dict = {}
+    fixed: dict = {}
+    for event in sorted((one for one in journal if one.get('kind') == TOOL_STATS_LEKALO14_KIND),
+                        key=lambda one: float(one.get('t') or 0), reverse=True):
+        payload = event.get('payload') or {}
+        project = _tool_stats_repo_name(str(event.get('cwd') or ''), str(payload.get('repo') or ''))
+        if bool(payload.get('ok')):
+            earliest_pass[project] = float(event.get('t') or 0)
+        else:
+            fixed[id(event)] = earliest_pass.get(project)
+    return fixed
+
+

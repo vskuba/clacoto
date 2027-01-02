@@ -5,12 +5,6 @@ NOW = 1_800_000_000.0
 DAY = 86400
 
 
-def _note(t, subject, detail='done', closes=True, answered=True, kind='event.note'):
-    """One journal answer row; the flags name what it carries."""
-    return {'t': t, 'kind': kind, 'payload': {'subject': subject, 'detail': detail,
-                                               'closes': closes, 'answered': answered}}
-
-
 def test_only_answered_overview_notes_count_and_the_newest_wins():
     """An answered `overview:` note is kept once, newest first; the rest is left out."""
     journal = [
@@ -36,3 +30,11 @@ def test_answers_older_than_ninety_days_leave():
     assert tool_stats_row_answers(journal, NOW) == {
         'overview:dsh/card-1': {'t': NOW - (TOOL_STATS_ROW_ANSWERS_KEEP_DAYS - 1) * DAY,
                                 'note': 'still kept'}}
+
+
+def _note(t, subject, detail='done', closes=True, answered=True, kind='event.note'):
+    """One journal answer row; the flags name what it carries."""
+    return {'t': t, 'kind': kind, 'payload': {'subject': subject, 'detail': detail,
+                                               'closes': closes, 'answered': answered}}
+
+
