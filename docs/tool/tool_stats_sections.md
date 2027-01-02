@@ -215,26 +215,13 @@ no target threshold is attached to debt change or fresh repos.
 
 ## 9. Hooks
 
-The hook events from the unified journal: denies, conversions to search, followed decisions, hook friction, budget overruns, the release valve and slow events. A hook that cannot compute
-still releases the turn; its failure is a visible event, not a missing row. A deny is converted when a search (`find.show`) follows it in the same session within `TOOL_STATS_HOOK_WINDOW_MIN`
-(10) minutes and the same action then passes: an explicit `allow` of the same hook on the same key, or a successful run (`rc=0`) of a tool the search surfaced, within 10 minutes of the
-search. A silent hook pass writes no `gate.decision`, so the successful-run branch is what makes a find-first conversion observable — except the second try of a `cancel_once` hook, journaled
-as a `second_try` verdict (the `Second try passes` KPI is `second_try` over `cancel_once`). Each hook row carries `[deny, ask, cancel_once, allow, valve, searched, converted, followed,
-second_try]`; `dur_from` names the event durations for the median/p95 chart; a hook with no declared follow shows silence, never a 0% score.
-"Valve right after deny" flags an `allow` released by a valve within 10 minutes of a deny of the same hook in the same session. The section reports values and their change against the
-previous interval; no target threshold is attached to followed denies, valve after deny or hook over budget.
-
-Each `data[<day>][<project>]` cell also carries `hook_last`: `{<hook>: {"slow": <epoch seconds>,
-"not_followed": <epoch seconds>}}`. Each of the two times is present only when it happened on that
-day in that project, and `hook_last` itself is absent when empty. `slow` is the newest check run of
-that hook above the `budget_ms` the model publishes for the check (`items.checks[<hook>].budget_ms`,
-read as the page's `meta.checks`), strictly `ms > budget_ms`; a hook without a budget has no `slow`.
-`not_followed` is the newest deny of that hook that the follow rule above did not count as followed
-— the same rule that fills the per-hook row, never a second one. Hook names are the keys of
-`tool_durs` for `slow` and the keys of `hooks` for `not_followed` in the same cell. Aggregating days
-or projects keeps the newest time per field and never sums the times. The hooks section reads the
-unified journal live and has no parsed-day cache of its own; the whole-model cache in `stats.json`
-is gated by `TOOL_STATS_MODEL_VERSION`, so an old cached model is rebuilt on the next collection.
+The hook events from the unified journal: denies, conversions to search, followed decisions, hook friction, budget overruns, the release valve and slow events. A hook that cannot compute still releases the turn; its failure is a visible event, not a missing row. A deny is converted when a search (`find.show`) follows it in the same session within `TOOL_STATS_HOOK_WINDOW_MIN` (10) minutes and the same action then passes: an explicit `allow` of the same hook on the same key, or a successful run (`rc=0`) of a tool the search surfaced, within 10 minutes of the search.
+A silent hook pass writes no `gate.decision`, so the successful-run branch is what makes a find-first conversion observable — except the second try of a `cancel_once` hook, journaled as a `second_try` verdict (the `Second try passes` KPI is `second_try` over `cancel_once`). Each hook row carries `[deny, ask, cancel_once, allow, valve, searched, converted, followed, second_try]`; `dur_from` names the event durations for the median/p95 chart; a hook with no declared follow shows silence, never a 0% score.
+"Valve right after deny" flags an `allow` released by a valve within 10 minutes of a deny of the same hook in the same session. The section reports values and their change against the previous interval; no target threshold is attached to followed denies, valve after deny or hook over budget.
+Each `data[<day>][<project>]` cell also carries `hook_last`: `{<hook>: {"slow": <epoch seconds>, "not_followed": <epoch seconds>}}`. Each of the two times is present only when it happened on that day in that project, and `hook_last` itself is absent when empty.
+`slow` is the newest check run of that hook above the `budget_ms` the model publishes for the check (`items.checks[<hook>].budget_ms`, read as the page's `meta.checks`), strictly `ms > budget_ms`; a hook without a budget has no `slow`. `not_followed` is the newest deny of that hook that the follow rule above did not count as followed — the same rule that fills the per-hook row, never a second one.
+Hook names are the keys of `tool_durs` for `slow` and the keys of `hooks` for `not_followed` in the same cell. Aggregating days or projects keeps the newest time per field and never sums the times.
+The hooks section reads the unified journal live and has no parsed-day cache of its own; the whole-model cache in `stats.json` is gated by `TOOL_STATS_MODEL_VERSION`, so an old cached model is rebuilt on the next collection.
 
 `tool_stats_lekalo14` fills the section `lekalo14` from the `lekalo14.check` events (`deploy_lekalo14`):
 runs, failed runs, errors and seconds of a day are sums, the size of a description is the last run's;
@@ -312,7 +299,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2deda760
+page          2a5c8879
 tool_stats_lekalo14 a9f0dffb
 tool_stats_lint 431240d5
 tool_stats_memory d94ccfc6
