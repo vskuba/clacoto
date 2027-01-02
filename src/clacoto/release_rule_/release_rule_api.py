@@ -251,6 +251,12 @@ _LINT_API_LEVELS = {
     37: (
         'clacoto.event_.event_note:event_note',
     ),
+    38: (
+        'clacoto.human_.human_decision:human_decision_answer',
+        'clacoto.job_.job_store:job_store_read',
+        'clacoto.job_.job_store:job_store_update',
+        'clacoto.job_.job_validate:job_validate_time_is_hhmm',
+    ),
 }
 
 def _lint_imported_frozen_names(root):
