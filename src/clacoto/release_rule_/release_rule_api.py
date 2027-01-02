@@ -250,7 +250,6 @@ _LINT_API_LEVELS = {
     36: (),
     37: (
         'clacoto.event_.event_note:event_note',
-        'clacoto.token_.token_issue:token_issue_add',
     ),
 }
 

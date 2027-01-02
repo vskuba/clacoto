@@ -126,7 +126,6 @@ API level: **37**.
 | `clacoto_journal_append` | `clacoto.clacoto.clacoto_journal` |
 | `clacoto_journal_register` | `clacoto.clacoto.clacoto_journal` |
 | `event_note` | `clacoto.event_.event_note` |
-| `token_issue_add` | `clacoto.token_.token_issue` |
 | `commit_pr_retry` | `clacoto.commit_.commit_pr` |
 | `commit_pr_gh` | `clacoto.commit_.commit_pr` |
 | `systemd_service_install` | `clacoto_tools.systemd_.systemd_service` |
