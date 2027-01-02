@@ -675,14 +675,22 @@ def _tests_connect_check(plan: dict) -> int:
     scratch = Path(tempfile.mkdtemp(prefix='tests-connect-check-'))
     throwaway = None
     try:
-        real_home = scratch / 'real-home'
-        real_home.mkdir()
+        # Already inside a sandbox (a suite run under the wrapper): the launch home is
+        # read-only-bound there, so it stands in as the real home and the marker stays —
+        # a nested re-exec would only nest bubblewrap on bubblewrap.
+        already = (os.environ.get(TESTS_CONNECT_SANDBOX_ENV) == 'bwrap'
+                   and TESTS_CONNECT_REAL_HOME_ENV in os.environ)
+        if already:
+            real_home = Path(os.environ[TESTS_CONNECT_REAL_HOME_ENV])
+        else:
+            real_home = scratch / 'real-home'
+            real_home.mkdir()
         record = scratch / 'record.jsonl'
         _tests_connect_write_probe(scratch, record)
         throwaway = Path(tempfile.mkdtemp(prefix='.tests-connect-check-', dir=str(rootdir)))
         test_file = throwaway / 'test_tests_connect_check.py'
         test_file.write_text(_tests_connect_check_test_source(), encoding='utf-8')
-        env = _tests_connect_check_env(scratch, real_home, record)
+        env = _tests_connect_check_env(scratch, real_home, record, already=already)
         try:
             done = subprocess.run([str(plan['interpreter']), '-m', 'pytest', '-v',
                                    '--tb=short', '-p', 'no:cacheprovider',
@@ -713,12 +721,18 @@ def _tests_connect_check(plan: dict) -> int:
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def _tests_connect_check_env(scratch: Path, real_home: Path, record: Path) -> dict:
-    """The child env: stand-in real home, no inherited sandbox marker, probe on PYTHONPATH."""
+def _tests_connect_check_env(scratch: Path, real_home: Path, record: Path,
+                             already: bool = False) -> dict:
+    """The child env: stand-in real home, no inherited sandbox marker, probe on PYTHONPATH.
+
+    `already` (inside a sandbox already) keeps the marker and the inherited HOME — the
+    launch home stands in as the read-only real home; the per-test home takes over HOME.
+    """
     env = dict(os.environ)
-    env['HOME'] = str(real_home)
-    for name in (TESTS_CONNECT_SANDBOX_ENV, 'CLACOTO_TESTS_SANDBOX_OFF',
-                 'CLACOTO_TESTS_BUDGET_OFF'):
+    if not already:
+        env['HOME'] = str(real_home)
+        env.pop(TESTS_CONNECT_SANDBOX_ENV, None)
+    for name in ('CLACOTO_TESTS_SANDBOX_OFF', 'CLACOTO_TESTS_BUDGET_OFF'):
         env.pop(name, None)
     env['CLACOTO_TESTS_BUDGET_OFF'] = '1'
     # The probe subscriber records the fact; the real journal stays out of the check,

@@ -253,8 +253,13 @@ def test_check_red_when_block_removed(tmp_path, capsys):
     (root / 'conftest.py').unlink()
     assert connect.tests_connect(root, check=True, python=sys.executable) == 1
     out = capsys.readouterr().out
-    assert 'failed - plain pytest entered the sandbox' in out
-    assert 'failed - the run was recorded for the statistics' in out
+    # Inside a sandbox already, the marker is inherited, so only the recorded fact
+    # proves the block is gone there; from outside, entering itself goes red.
+    if os.environ.get('CLACOTO_TESTS_SANDBOX') == 'bwrap':
+        assert 'failed - the run was recorded for the statistics' in out
+    else:
+        assert 'failed - plain pytest entered the sandbox' in out
+        assert 'failed - the run was recorded for the statistics' in out
 
 
 def test_cli_plan_mode(tmp_path, capsys):
