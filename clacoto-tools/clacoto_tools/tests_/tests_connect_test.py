@@ -11,7 +11,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 import clacoto_tools.tests_.tests_connect as connect
+
+# The live session's journal writer appends to the real home on its own clock, so
+# these tests stand the tripwire down — the subprocesses they spawn are the point,
+# not the launch home's watched files.
+pytestmark = pytest.mark.clacoto_real_env
 
 _TEST_FILE = 'def test_ok():\n    assert True\n'
 _PYPROJECT_DEV = ('[project]\nname = "throwaway"\nversion = "0.1.0"\n'

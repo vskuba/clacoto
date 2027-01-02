@@ -723,7 +723,7 @@ def _tests_connect_check_env(scratch: Path, real_home: Path, record: Path) -> di
     env['CLACOTO_TESTS_BUDGET_OFF'] = '1'
     # The probe subscriber records the fact; the real journal stays out of the check,
     # so a parallel check run never moves a watched file of the launch home.
-    env['CLACOTO_JOURNAL_OFF'] = '1'
+    env['TOOL_USAGE_OFF'] = '1'  # CLACOTO_JOURNAL_OFF_ENV in clacoto_journal
     env[TESTS_CONNECT_RECORD_ENV] = str(record)
     env['PYTHONPATH'] = str(scratch) + (os.pathsep + env['PYTHONPATH']
                                         if env.get('PYTHONPATH') else '')
