@@ -885,6 +885,10 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         evs.sort(key=lambda e: float(e.get('t') or 0))
         grouped = _deploy_runs(evs)
         ends = [float(rn[-1].get('t') or 0) for rn in grouped] + [float('inf')]
+        # The ends of the runs that went through, newest last: a failed step is fixed by the
+        # first one after it, the same notion of success `deployedSince` reads on the pages.
+        ok_ends = sorted(ends[at] for at, rn in enumerate(grouped)
+                         if not any((e.get('payload') or {}).get('result') == 'fail' for e in rn))
         for at, rn in enumerate(grouped):
             day = _key(float(rn[0].get('t') or 0))
             ok = not any((e.get('payload') or {}).get('result') == 'fail' for e in rn)
@@ -967,7 +971,8 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 fkey = f'{repo}|{step}|{t:.3f}'
                 bucket.setdefault('faillog', {})[fkey] = [1, t]
                 ditems.setdefault('faillog', {}).setdefault(
-                    fkey, {'word': 'Deploy', 'parts': parts, 'project': repo})
+                    fkey, {'word': 'Deploy', 'parts': parts, 'project': repo,
+                           'fixed_t': next((end for end in ok_ends if end > t), None)})
             if result != 'skip':         # a skipped step measured no work — keep it out of p50/p95
                 bucket.setdefault('tool_durs', {}).setdefault(step, []).append(round(seconds, 2))
             metric = {'ok': 'steps_ok', 'fail': 'steps_fail', 'skip': 'steps_skip'}.get(result)

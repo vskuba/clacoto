@@ -38,6 +38,28 @@ def tool_stats_lekalo14_rule(text: str) -> str:
     return short[:1].upper() + short[1:] if short else text
 
 
+def _lekalo14_fixed_times(journal: list) -> dict:
+    """`id(event) -> fixed_t` for every failed `lekalo14.check` event, in one pass.
+
+    Search: fixed time of a failed pattern check, first later passing run, one pass newest oldest.
+
+    Newest to oldest, per project the earliest passing run seen so far (a passing run
+    replaces it for older runs); a failed run takes the one seen so far, or `None`. A passing
+    run before the failed one and one of another project never fix it.
+    """
+    earliest_pass: dict = {}
+    fixed: dict = {}
+    for event in sorted((one for one in journal if one.get('kind') == TOOL_STATS_LEKALO14_KIND),
+                        key=lambda one: float(one.get('t') or 0), reverse=True):
+        payload = event.get('payload') or {}
+        project = _tool_stats_repo_name(str(event.get('cwd') or ''), str(payload.get('repo') or ''))
+        if bool(payload.get('ok')):
+            earliest_pass[project] = float(event.get('t') or 0)
+        else:
+            fixed[id(event)] = earliest_pass.get(project)
+    return fixed
+
+
 def tool_stats_lekalo14_collect(journal: list, data: dict, items: dict, bucket_key=None) -> None:
     """Fill the section's day×project buckets, `items.runs` (newest first) and `items.roots`, all in place.
 
@@ -45,11 +67,13 @@ def tool_stats_lekalo14_collect(journal: list, data: dict, items: dict, bucket_k
 
     A bucket: `runs`, `failed`, `errors`, `seconds`, the state numbers of the last run, and `by_rule`
     `{rule: [faults, runs]}`, by the short names of `tool_stats_lekalo14_rule`; its sum is `errors`. `bucket_key` — an epoch→key callable; the hour pass gives its own. `items.roots` —
-    `{project: {'root': folder}}`, where the last run found the repository.
+    `{project: {'root': folder}}`, where the last run found the repository. A failed run also
+    holds `fixed_t`: the time of the first LATER passing run of the same project, or `None`.
     """
     key_of = bucket_key or tool_stats_base_day_key
     rows = items.setdefault('runs', {})
     rules, roots = items.setdefault('by_rule', {}), items.setdefault('roots', {})
+    fixed_by_event = _lekalo14_fixed_times(journal)
     for event in sorted((one for one in journal if one.get('kind') == TOOL_STATS_LEKALO14_KIND),
                         key=lambda one: float(one.get('t') or 0)):
         payload = event.get('payload') or {}
@@ -77,6 +101,7 @@ def tool_stats_lekalo14_collect(journal: list, data: dict, items: dict, bucket_k
         rows[f'{moment:.3f}|{payload.get("repo")}|{payload.get("stage")}'] = {
             't': moment, 'at': time.strftime('%Y-%m-%dT%H:%M', time.localtime(moment)), 'project': project,
             'stage': str(payload.get('stage') or ''), 'ok': ok, 'errors': errors, 'seconds': seconds,
+            'fixed_t': fixed_by_event.get(id(event)),
             'rules_hit': [[rule, count] for rule, count in by_rule.items()],
             **({'open_since': str(payload['open_since'])} if payload.get('open_since') else {}),
             **{name: int(payload[name]) for name in _STATE if payload.get(name) is not None}}

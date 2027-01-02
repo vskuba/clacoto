@@ -55,6 +55,27 @@ def test_every_error_has_a_rule_and_equal_ones_add_up():
     assert sum(count for count, _runs in bucket['by_rule'].values()) == bucket['errors'] == 6
 
 
+def test_fixed_t_is_the_first_later_passing_run_of_the_same_project():
+    """A failed run is fixed by the first later passing run of its project, never by an
+    earlier one, a later one of another project, or a second later pass."""
+    _data, items = _collect([
+        _run(T, errors=2, repo='alpha'),            # fixed by the pass at T + 100
+        _run(T - 100, repo='alpha'),                # earlier pass: fixes nothing
+        _run(T + 100, repo='alpha'),                # first later pass of alpha
+        _run(T + 200, repo='alpha'),                # second later pass: not the first
+        _run(T + 50, repo='beta'),                  # later pass of another project
+        _run(T + 300, errors=1, repo='beta'),       # beta failure, no later pass of beta
+        _run(T + 400, errors=1, repo='gamma'),      # fixed by gamma's later pass
+        _run(T + 500, repo='gamma'),
+    ])
+    rows = {row['t']: row for row in items['runs'].values()}
+    assert rows[T]['fixed_t'] == T + 100
+    assert rows[T - 100]['fixed_t'] is None, 'a passing run holds no fixed_t'
+    assert rows[T + 300]['fixed_t'] is None, 'another project pass does not fix it'
+    assert rows[T + 400]['fixed_t'] == T + 500
+    assert rows[T + 500]['fixed_t'] is None
+
+
 def _run(t, errors=0, rules=100, repo='alpha', **by_rule):
     return {'t': t, 'kind': 'lekalo14.check', 'cwd': '', 'payload': {
         'repo': repo, 'root': f'/work/{repo}', 'stage': 'land', 'ok': not errors, 'seconds': 1.5, 'errors': errors,

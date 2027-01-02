@@ -16,6 +16,7 @@ import clacoto.tool_.tool_stats as stats
 NOW = tool_stable_test_clock_now()
 
 NOON = 1735732800.0    # one moment of one day: the events of the journal stand around it
+T0 = 1_700_000_000.0   # a fixed moment for the deploy fixed_t test
 
 
 def test_is_hook_reads_the_kind_from_the_record_not_the_name():
@@ -102,6 +103,33 @@ def test_an_answer_to_a_memory_draft_obeys_the_outcome_hook():
     _tool_stats_journal_buckets(journal, data, defaultdict(dict), '')
     rows = [bucket['hooks']['outcome'] for day in data['hooks'].values() for bucket in day.values()]
     assert (sum(row[0] for row in rows), sum(row[7] for row in rows)) == (4, 2)
+
+
+def test_deploy_faillog_fixed_t_is_the_first_later_ok_run_of_the_repo():
+    """A failed step is fixed by the first later run of the same repo with no failed step,
+    never by an earlier ok run or a later ok run of another repo."""
+    from collections import defaultdict
+
+    from clacoto.tool_.section_.tool_stats_section_rows import _tool_stats_journal_buckets
+
+    def step(t, run, repo, step_name, result):
+        return {'t': t, 'kind': 'deploy.integrate', 'cwd': '/work/' + repo,
+                'payload': {'repo': repo, 'run': run, 'step': step_name, 'result': result,
+                            'seconds': 1.0}}
+
+    journal = [
+        step(T0, 'ok-early', 'alpha', 'land', 'ok'),                       # earlier ok: fixes nothing
+        step(T0 + 100, 'bad', 'alpha', 'test', 'fail'),                    # fixed by ok at T0 + 300
+        step(T0 + 200, 'ok-beta', 'beta', 'land', 'ok'),                   # another repo
+        step(T0 + 300, 'ok-late', 'alpha', 'land', 'ok'),                  # first later ok of alpha
+        step(T0 + 400, 'ok-later', 'alpha', 'land', 'ok'),                 # second later ok
+        step(T0 + 500, 'bad-beta', 'beta', 'test', 'fail'),                # beta: no later ok
+    ]
+    data, items = defaultdict(dict), defaultdict(dict)
+    _tool_stats_journal_buckets(journal, data, items, '')
+    faillog = items['deploy']['faillog']
+    assert faillog[f'alpha|test|{T0 + 100:.3f}']['fixed_t'] == T0 + 300
+    assert faillog[f'beta|test|{T0 + 500:.3f}']['fixed_t'] is None
 
 
 def _run_inputs(root):
