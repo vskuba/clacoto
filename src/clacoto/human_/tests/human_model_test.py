@@ -20,6 +20,6 @@ def test_model_carries_human_decisions_and_bumped_version(tmp_path, monkeypatch)
                              journal_path=str(tmp_path / 'j.jsonl'),
                              tokens_cache_path=str(tmp_path / 't.json'),
                              human_decisions_path=target)
-    assert model['version'] == TOOL_STATS_MODEL_VERSION == 70
+    assert model['version'] == TOOL_STATS_MODEL_VERSION == 71
     rows = model['meta']['human_decisions']
     assert len(rows) == 1 and rows[0]['what'] == 'Deploy?' and rows[0]['status'] == 'open'
