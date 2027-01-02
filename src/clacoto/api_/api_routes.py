@@ -30,6 +30,12 @@ API_ROUTES = (
      'function': api_handlers.api_handlers_jobs_drop},
     {'method': 'POST', 'path': '/api/jobs/{name}/run', 'right': 'jobs',
      'function': api_handlers.api_handlers_jobs_run},
+    {'method': 'POST', 'path': '/api/human-decisions', 'right': 'human',
+     'function': api_handlers.api_handlers_human_create},
+    {'method': 'GET', 'path': '/api/human-decisions', 'right': 'human',
+     'function': api_handlers.api_handlers_human_list},
+    {'method': 'POST', 'path': '/api/human-decisions/{id}/answer', 'right': 'human',
+     'function': api_handlers.api_handlers_human_answer},
 )
 
 

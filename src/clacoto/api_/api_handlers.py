@@ -158,6 +158,87 @@ def api_handlers_jobs_run(request) -> tuple:
                                              'error': result.get('error') or 'job was not started'}
 
 
+def api_handlers_human_create(request) -> tuple:
+    """`POST /api/human-decisions`: add one open question for the token owner as source.
+
+    Search: API human decisions create handler, add human decision through API, ask person through API.
+
+    A new question answers 201; the same open `what` of the same project answers 200 with
+    the existing id. `why` and `recommendation` are required and not blank.
+    """
+    from pathlib import Path
+
+    from clacoto.human_.human_store import human_store_add
+
+    if not isinstance(request.json, dict):
+        return 400, {'ok': False, 'error': 'human decision body must be a JSON object'}
+    data = request.json
+    try:
+        stored = human_store_add(data.get('what'), data.get('why'), data.get('recommendation'),
+                                 details=data.get('details', '') or '', project=data.get('project', '') or '',
+                                 source=request.owner, now=request.now,
+                                 target=_human_store_path(request))
+    except ValueError as bad:
+        return 400, {'ok': False, 'error': str(bad)}
+    except OSError:
+        return 500, {'ok': False, 'error': 'human decisions store is not available'}
+    question = {key: value for key, value in stored.items() if key != 'duplicate'}
+    return (200 if stored.get('duplicate') else 201), {
+        'ok': True, 'id': stored['id'], 'duplicate': bool(stored.get('duplicate')),
+        'question': question}
+
+
+def api_handlers_human_list(request) -> tuple:
+    """`GET /api/human-decisions`: list the questions, newest first; `?status=open|answered` filters.
+
+    Search: API human decisions list handler, list human decisions through API, open human questions.
+    """
+    from clacoto.human_.human_store import human_store_list
+
+    status = str(request.params.get('status') or '')
+    try:
+        rows = human_store_list(status, _human_store_path(request))
+    except ValueError as bad:
+        return 400, {'ok': False, 'error': str(bad)}
+    except OSError:
+        return 500, {'ok': False, 'error': 'human decisions store is not available'}
+    return 200, {'ok': True, 'questions': rows}
+
+
+def api_handlers_human_answer(request) -> tuple:
+    """`POST /api/human-decisions/{id}/answer`: answer one open question `yes`, `no` or text.
+
+    Search: API human decisions answer handler, answer human decision through API.
+    """
+    from clacoto.human_.human_store import human_store_answer
+
+    if not isinstance(request.json, dict):
+        return 400, {'ok': False, 'error': 'human decision body must be a JSON object'}
+    try:
+        stored = human_store_answer(request.params.get('id', ''), request.json.get('answer'),
+                                    now=request.now, target=_human_store_path(request))
+    except ValueError as bad:
+        return 400, {'ok': False, 'error': str(bad)}
+    except OSError:
+        return 500, {'ok': False, 'error': 'human decisions store is not available'}
+    if stored is None:
+        return 404, {'ok': False, 'error': 'question not found'}
+    if not stored.get('updated', True):
+        return 409, {'ok': False, 'error': 'question is already answered',
+                     'question': {k: v for k, v in stored.items() if k != 'updated'}}
+    return 200, {'ok': True, 'question': {k: v for k, v in stored.items() if k != 'updated'}}
+
+
+def _human_store_path(request) -> str:
+    """The human decisions store beside the scheduler's job store; '' means the home default."""
+    scheduler = getattr(request.service, 'jobs', None)
+    store_path = getattr(scheduler, 'store_path', None)
+    if store_path:
+        from pathlib import Path
+        return str(Path(store_path).with_name('human_decisions.json'))
+    return ''
+
+
 def _job_public(record: dict) -> dict:
     """The safe public view of one job record (no store internals beyond the documented runs)."""
     return {'name': record.get('name'), 'owner': record.get('owner'),

@@ -280,6 +280,9 @@ class ApiHandler(BaseHTTPRequestHandler):
             self._api_respond(405, {'ok': False, 'error': 'method must be GET'})
             return
         found = api_routes_resolve(method, path, context.routes)
+        query = urllib.parse.parse_qs(split.query)
+        for key, values in query.items():
+            found['params'].setdefault(key, values[0] if values else '')
         route = found['route']
         if route is None:
             if found['allowed']:

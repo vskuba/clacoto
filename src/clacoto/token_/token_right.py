@@ -13,6 +13,7 @@ terminal and the token store read this one table. A new right is one new row.
 TOKEN_RIGHT_ROWS = (
     {'name': 'events', 'meaning': 'Read and add events of the Events page through the API.'},
     {'name': 'jobs', 'meaning': 'Register, list, drop and run jobs through the API.'},
+    {'name': 'human', 'meaning': 'Add, list and answer human decision questions through the API.'},
 )
 # The names alone, in table order.
 TOKEN_RIGHTS = tuple(row['name'] for row in TOKEN_RIGHT_ROWS)

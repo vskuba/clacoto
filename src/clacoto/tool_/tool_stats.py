@@ -64,6 +64,7 @@ from clacoto.clacoto.clacoto_stats_renderer import (CLACOTO_STATS_RENDERER_GROUP
                                                     clacoto_stats_renderer_page)
 from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections_collect
 from clacoto.deploy_.deploy_lekalo14 import deploy_lekalo14_report
+from clacoto.human_.human_store import human_store_collect
 from clacoto.job_.job_stats import job_stats_collect
 from clacoto.token_.token_stats import token_stats_collect
 from clacoto.docs_.docs_about import DOCS_ABOUT_PAGE, docs_about_packaged
@@ -122,7 +123,9 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 180
-TOOL_STATS_MODEL_VERSION = 69  # 69: `meta.row_answers` carries the newest answered
+TOOL_STATS_MODEL_VERSION = 70  # 70: `meta.human_decisions` carries every open human question
+                               #     plus answered ones of the last 90 days;
+                               # 69: `meta.row_answers` carries the newest answered
                                #     `event.note` per `overview:` subject (kept 90 days);
                                # 68: an event row carries `fixed_note` and `fixed_by`;
                                # 67: a failed suite run carries `fixed_t` (the first later
@@ -557,7 +560,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                      show_queries: bool = True, journal_path: str = '',
                      tokens_cache_path: str = '', outcome_cache_path: str = '',
                      time_cache_path: str = '', record_coverage: bool = False,
-                     roster: list | None = None, project_tools: dict | None = None) -> dict:
+                     roster: list | None = None, project_tools: dict | None = None,
+                     human_decisions_path: str = '') -> dict:
     """
     The report model: one collection over the window into per-day buckets per section.
 
@@ -909,6 +913,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             # Jobs and tokens for the dashboard (model 48): the full job card with its last
             # 50 runs keyed by owner/name, and the token list without its hashes.
             'jobs': job_stats_collect(),
+            'human_decisions': human_store_collect(path=human_decisions_path, now=now),
             'tokens': token_stats_collect(),
             # The selector's options come from the project rule and the machine's registry — not from
             # the labels the journals happened to carry (owner 19.12): the connected projects, the one
