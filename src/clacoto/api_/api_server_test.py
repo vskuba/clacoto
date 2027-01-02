@@ -268,6 +268,7 @@ def test_jobs_loop_failure_is_reported_once_and_clears_after_recovery(tmp_path, 
     thread.start()
     try:
         _wait_part(server.api_context, 'jobs', True)
+        _wait_notes(journal, 1)
         time.sleep(0.04)
         assert len([line for line in capsys.readouterr().err.splitlines() if line]) == 1
         assert len(clacoto_journal_load(str(journal), kind='event.note')) == 1
@@ -279,6 +280,7 @@ def test_jobs_loop_failure_is_reported_once_and_clears_after_recovery(tmp_path, 
         assert data['ok'] is True
         mode['raise'] = True
         _wait_part(server.api_context, 'jobs', True)
+        _wait_notes(journal, 2)
         assert len([line for line in capsys.readouterr().err.splitlines() if line]) == 1
         assert len(clacoto_journal_load(str(journal), kind='event.note')) == 2
     finally:
@@ -327,6 +329,15 @@ def _token(rights='events,jobs', name='api'):
     answer = token_issue_add(name, rights=rights)
     assert answer.get('ok'), answer
     return answer['token']
+
+
+def _wait_notes(journal, count):
+    """Wait until the journal has the notes: the loop marks its trouble first and writes the note after."""
+    for _ in range(1000):
+        if len(clacoto_journal_load(str(journal), kind='event.note')) >= count:
+            return
+        time.sleep(0.01)
+    raise AssertionError(f'the journal never had {count} notes')
 
 
 def _wait_part(context, part, failed, timeout=3.0):
