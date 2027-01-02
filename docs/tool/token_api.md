@@ -103,7 +103,7 @@ bounded output tail, `job_own_schedule` keeps the person's own schedule in
 `job-schedules.json` beside the store (0600, side lock, atomic replace) and moves the job's
 `next_due` with it, and `job_stats` builds the `meta.jobs` map keyed by `owner/name` with the
 definition, `description`, `declared_schedule`, `own_schedule` (`''` when unset), the effective
-`schedule`, `timeout`, `next_due`, the stored `running` flag, the last run's `last_start`,
+`schedule`, `timeout`, the `command` list, `next_due`, the stored `running` flag, the last run's `last_start`,
 `last_status`, `last_seconds`, `last_summary`, `failing` and the last 50 runs. The person's
 schedule wins over the declared schedule and over `time_setting`; an empty person schedule
 returns the job to its declared schedule. `job_record_descriptions()` answers the declared
@@ -190,7 +190,7 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1e9367c1
+page          51077017
 api_handlers  617652cb  unverified
 api_outbox    ff778642  unverified
 api_routes    76d67083  unverified
@@ -201,7 +201,7 @@ job_record    1ee55c6f  unverified
 job_runner    caed7927  unverified
 job_schedule  0597ec96  unverified
 job_scheduler c420726b  unverified
-job_stats     f2c092aa  unverified
+job_stats     235478f7  unverified
 job_store     cb630e98  unverified
 job_validate  934e2b36  unverified
 service       1b219212  unverified
