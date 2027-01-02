@@ -239,6 +239,82 @@ def test_suite_kind_and_workers_and_slowest():
     assert len(iso._clacoto_tests_failing(many)) == iso.TESTS_RUN_FAILING
 
 
+def test_peak_sampler_tree_counts_descendants_by_own_memory():
+    """The tree total sums (resident - shared) of the process and its descendants; vanished skipped."""
+    import threading
+    from clacoto_tools.tests_ import tests_isolation as iso
+
+    tree = {1: ([2, 3], 10.0), 2: ([4], 20.0), 3: ((), 5.0), 4: ((), 7.5)}
+    assert iso._tests_isolation_tree_mib(1, lambda pid: tree.get(pid)) == 42.5
+    assert iso._tests_isolation_tree_mib(1, lambda pid: {1: ([9], 10.0), 9: None}.get(pid)) == 10.0
+    assert iso._tests_isolation_tree_mib(1, lambda pid: None) == 0.0
+    # a cycle is counted once, never looped
+    assert iso._tests_isolation_tree_mib(1, lambda pid: {1: ([2], 1.0), 2: ([1], 2.0)}.get(pid)) == 3.0
+
+    # the peak is the largest excess over the start baseline, driven by injected tick/stop:
+    # scripted levels are baseline 10, then 40, then 22, then 10
+    script = [{1: ([], 10.0)}, {1: ([2], 10.0), 2: ([], 30.0)},
+              {1: ([2], 10.0), 2: ([], 12.0)}, {1: ([], 10.0)}]
+    calls = {'n': 0}
+    ticks = []
+    stop = threading.Event()
+
+    def scripted(pid):
+        return script[min(calls['n'], len(script) - 1)].get(pid)
+
+    def counting_tick(seconds):
+        ticks.append(seconds)
+        calls['n'] += 1
+        if calls['n'] >= 3:
+            stop.set()
+
+    assert iso._tests_isolation_peak_track(1, scripted, counting_tick, stop) == 30.0
+    assert ticks and all(one == iso.TESTS_HEAVY_SAMPLE_S for one in ticks)
+
+
+def test_heavy_selection_time_or_peak_and_below(monkeypatch):
+    """Heavy is time >= slow or peak >= memory, largest excess first; previous heavy below now leaves."""
+    from clacoto_tools.tests_ import tests_isolation as iso
+
+    class Rep:
+        def __init__(self, nodeid, duration, when='call'):
+            self.nodeid, self.duration, self.when = nodeid, duration, when
+
+    stats = {'passed': [Rep('a::slow', 12.0), Rep('a::fast', 1.0), Rep('a::big', 2.0),
+                        Rep('a::gone', 0.5), Rep('a::still', 15.0)]}
+    peaks = {'a::big': 250.0, 'a::gone': 10.0, 'a::still': 0.0, 'a::fast': 199.0}
+    heavy, below = iso._clacoto_tests_heavy(
+        stats, peaks, 10.0, 200.0, previous_ids=('a::gone', 'a::still', 'a::absent'))
+    assert heavy[0]['id'] == 'a::still' and heavy[0]['sec'] == 15.0
+    assert {'id': 'a::slow', 'sec': 12.0, 'peak_mib': 0.0} in heavy
+    assert {'id': 'a::big', 'sec': 2.0, 'peak_mib': 250.0} in heavy
+    assert all(row['id'] != 'a::fast' for row in heavy)          # 199 MiB is below 200
+    assert below == [{'id': 'a::gone', 'sec': 0.5, 'peak_mib': 10.0}]  # absent never ran
+    # limits come from the settings rows, defaults 10 and 200
+    assert iso._clacoto_tests_heavy_limits()[0] >= 1.0
+    assert iso.TESTS_SLOW_SECONDS_DEFAULT == 10.0
+    assert iso.TESTS_MEMORY_MIB_DEFAULT == 200.0
+
+
+def test_previous_heavy_reads_the_last_run_of_this_repo(tmp_path, monkeypatch):
+    """The last tests.run of this repo names the previous heavy ids; slowest is the old-row fallback."""
+    from clacoto_tools.tests_ import tests_isolation as iso
+
+    journal = tmp_path / 'events.jsonl'
+    journal.write_text('\n'.join([
+        json.dumps({'kind': 'tests.run', 'payload': {'repo': 'other', 'heavy': [{'id': 'x::o'}]}}),
+        json.dumps({'kind': 'tests.run', 'payload': {'repo': 'mine', 'slowest': [{'id': 'x::old'}]}}),
+        json.dumps({'kind': 'other', 'payload': {}}),
+    ]) + '\n')
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+
+    class Cfg:
+        _clacoto_tests_home = tmp_path
+
+    assert iso._clacoto_tests_previous_heavy(Cfg(), 'mine') == ('x::old',)
+    assert iso._clacoto_tests_previous_heavy(Cfg(), 'missing') == ()
+
+
 # ── the per-worker memory watch ──
 
 def test_memory_watch_keeps_the_biggest_growths_bounded(monkeypatch):

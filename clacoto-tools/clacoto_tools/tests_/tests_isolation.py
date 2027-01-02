@@ -51,6 +51,11 @@ What every session gets by default:
    freed heap is returned to the OS, and each worker's peak RSS plus the tests that grew it the most
    are printed in the terminal summary and written as one `tests.memory` journal line for the stats
    report. The growth is measured after the reset and trim — what a test RETAINED, not a spike.
+   Beside it, a daemon thread per worker samples the test process and its descendants
+   (`/proc/<pid>/task/*/children`, own memory `(resident - shared)` from `statm`) about
+   every half second while a test runs, and the run's `tests.run` event carries the heavy
+   tests: time >= `tests.slow_seconds` or peak >= `tests.memory_mib`. A daemon container
+   outside the process tree is not in the tree — the docs say so, it is not chased.
    The reset knows one exception, declared by the core through the seam: a cache marked self-
    verifying (`'basetemp'` scope — the catalog memo of a static tree, re-checked by `stat` marks on
    every hit) loses only the entries keyed under the run's temp tree; the entries of the committed
@@ -108,10 +113,12 @@ strict tmp_path retention one session failed dirs, run basetemp under the sandbo
 """
 import contextvars
 import hashlib
+import json
 import os
 import resource
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -160,6 +167,17 @@ TESTS_RUN_SLOWEST = 5
 TESTS_RUN_FAILING = 300
 # How many of the biggest RSS-growth tests one worker keeps and the session reports.
 TESTS_MEM_TOP_N = 8
+# The slow/heavy thresholds of a `tests.run` event: the settings rows of the Tests tab
+# (one place each — `tests.slow_seconds` and `tests.memory_mib` in the settings registry);
+# these are only the fallbacks when the registry cannot answer.
+TESTS_SLOW_SECONDS_SETTING = 'tests.slow_seconds'
+TESTS_MEMORY_MIB_SETTING = 'tests.memory_mib'
+TESTS_SLOW_SECONDS_DEFAULT = 10.0
+TESTS_MEMORY_MIB_DEFAULT = 200.0
+# How many heavy tests one suite-run event carries, largest excess first.
+TESTS_RUN_HEAVY = 200
+# The peak sampler's tick: about half a second, only while a test runs.
+TESTS_HEAVY_SAMPLE_S = 0.5
 # Env prefixes of plugin options a console carries — dropped for every test (the console guard).
 CLACOTO_CONSOLE_PLUGIN_PREFIXES = ('CLAUDE_PLUGIN_OPTION_', 'CLACOTO_PLUGIN_')
 
@@ -381,6 +399,10 @@ def tests_isolation_configure(config):
     # The per-worker memory watch: peak RSS per worker and the top tests by retained RSS growth.
     config._clacoto_mem_peaks = {}
     config._clacoto_mem_top = []
+    # The per-test peak sampler's results (nodeid -> peak MiB above the start level),
+    # folded from the workers' `clacoto_heavy_peaks` at testnodedown.
+    config._clacoto_heavy_peaks = {}
+    _TESTS_PEAKS.clear()
 
 
 def tests_isolation_collection_modifyitems(config, items):
@@ -434,9 +456,11 @@ def tests_isolation_sessionfinish(session, exitstatus):
         config.workeroutput['clacoto_home_notes'] = list(_CLACOTO_HOME_NOTES)
         config.workeroutput['clacoto_mem_peak_kb'] = peak_kb
         config.workeroutput['clacoto_mem_top'] = _tests_isolation_mem_tagged(config)
+        config.workeroutput['clacoto_heavy_peaks'] = dict(_TESTS_PEAKS)
     else:
         config._clacoto_home_notes = list(_CLACOTO_HOME_NOTES)
         config._clacoto_mem_peaks['main'] = peak_kb
+        config._clacoto_heavy_peaks = dict(_TESTS_PEAKS)
         _tests_isolation_mem_merge(config, _tests_isolation_mem_tagged(config))
     # The home-write summary is taken BEFORE the session's own journal events: the plugin's
     # `tests.run` write appends to the launch home's journal, which is not a test's leak.
@@ -462,6 +486,10 @@ def tests_isolation_testnodedown(node, error):
     if peak:
         node.config._clacoto_mem_peaks[node.gateway.id] = peak
     _tests_isolation_mem_merge(node.config, output.get('clacoto_mem_top') or ())
+    heavy_peaks = getattr(node.config, '_clacoto_heavy_peaks', None)
+    if heavy_peaks is None:
+        heavy_peaks = node.config._clacoto_heavy_peaks = {}
+    heavy_peaks.update(output.get('clacoto_heavy_peaks') or {})
 
 
 def tests_isolation_runtest_logreport(report):
@@ -1052,10 +1080,10 @@ def _clacoto_tests_workers(config) -> int:
     return 0
 
 
-def _clacoto_tests_slowest(stats) -> list:
-    """The slowest test ids with their total duration (setup+call+teardown), newest report wins.
+def _clacoto_tests_durations(stats) -> dict:
+    """Every test's total duration (setup+call+teardown), nodeid -> seconds.
 
-    Search: tests run slowest tests, pytest per nodeid duration.
+    Search: tests run per nodeid duration, pytest durations by test.
     """
     durs: dict = {}
     for reports in stats.values():
@@ -1065,8 +1093,115 @@ def _clacoto_tests_slowest(stats) -> list:
             nodeid = getattr(rep, 'nodeid', '')
             if nodeid:
                 durs[nodeid] = durs.get(nodeid, 0.0) + float(getattr(rep, 'duration', 0) or 0)
-    top = sorted(durs.items(), key=lambda kv: kv[1], reverse=True)[:TESTS_RUN_SLOWEST]
+    return durs
+
+
+def _clacoto_tests_slowest(stats) -> list:
+    """The slowest test ids with their total duration (setup+call+teardown), newest report wins.
+
+    Search: tests run slowest tests, pytest per nodeid duration.
+    """
+    top = sorted(_clacoto_tests_durations(stats).items(), key=lambda kv: kv[1],
+                 reverse=True)[:TESTS_RUN_SLOWEST]
     return [{'id': nid, 'sec': round(sec, 3)} for nid, sec in top if sec > 0]
+
+
+def _clacoto_tests_heavy_limits() -> tuple:
+    """The slow/heavy thresholds from the Tests tab settings; defaults when the registry cannot answer.
+
+    Search: heavy thresholds settings slow_seconds memory_mib.
+    """
+    slow, mem = TESTS_SLOW_SECONDS_DEFAULT, TESTS_MEMORY_MIB_DEFAULT
+    try:
+        from clacoto_tools.config_.config_setting import config_setting_get  # noqa: PLC0415
+        got_slow = config_setting_get(TESTS_SLOW_SECONDS_SETTING)
+        got_mem = config_setting_get(TESTS_MEMORY_MIB_SETTING)
+        if isinstance(got_slow, (int, float)) and not isinstance(got_slow, bool):
+            slow = float(got_slow)
+        if isinstance(got_mem, (int, float)) and not isinstance(got_mem, bool):
+            mem = float(got_mem)
+    except Exception:                        # noqa: BLE001 — the thresholds must not break the report
+        pass
+    return max(0.0, slow), max(0.0, mem)
+
+
+def _clacoto_tests_heavy(stats, peaks, slow_seconds, memory_mib, previous_ids=()):
+    """The heavy tests of the run and the previous heavy ones that ran below the limits now.
+
+    Search: tests run heavy selection, peak_mib slow_seconds memory_mib.
+
+    `heavy` carries every test with time >= `slow_seconds` or peak >= `memory_mib`, at most
+    `TESTS_RUN_HEAVY`, largest excess first (the largest of the two ratios to the limits, so a
+    test far over either limit leads). `heavy_below` carries the ids of `previous_ids` (the last
+    known heavy ones) that ran this time and are below both limits — the honest counterpart: a
+    test that was heavy before and is fast now must leave the heavy table, and only a run that
+    actually ran it can say so. `peaks` is nodeid -> peak MiB above the start level, from the
+    per-test sampler; a test without a peak reads 0.0.
+    """
+    durs = _clacoto_tests_durations(stats)
+    heavy, heavy_ids = [], set()
+    for nodeid, sec in durs.items():
+        peak = float((peaks or {}).get(nodeid, 0.0) or 0.0)
+        if sec >= slow_seconds or peak >= memory_mib:
+            heavy.append({'id': nodeid, 'sec': round(sec, 3), 'peak_mib': round(peak, 1)})
+            heavy_ids.add(nodeid)
+    heavy.sort(key=lambda row: (-max(row['sec'] / slow_seconds if slow_seconds else 0.0,
+                                     row['peak_mib'] / memory_mib if memory_mib else 0.0),
+                                -row['sec'], -row['peak_mib']))
+    below = []
+    for nodeid in dict.fromkeys(previous_ids or ()):
+        if nodeid in heavy_ids or nodeid not in durs:
+            continue
+        sec, peak = durs[nodeid], float((peaks or {}).get(nodeid, 0.0) or 0.0)
+        if sec < slow_seconds and peak < memory_mib:
+            below.append({'id': nodeid, 'sec': round(sec, 3), 'peak_mib': round(peak, 1)})
+    below.sort(key=lambda row: (-row['sec'], -row['peak_mib']))
+    return heavy[:TESTS_RUN_HEAVY], below
+
+
+def _clacoto_tests_previous_heavy(config, repo_name='') -> tuple:
+    """The heavy ids of the last `tests.run` of this repo in the journal; empty when none is known.
+
+    Search: previous heavy ids journal tail, heavy_below last known heavy.
+
+    The last 64 KiB of the journal is read backwards to the newest `tests.run` of the repo: its
+    `heavy` ids, or its `slowest` ids for a row written before `heavy` existed. Failure-soft —
+    a missing or unreadable journal simply means no previous heavy ones are known, and the run
+    names only its own heavy tests.
+    """
+    try:
+        home = getattr(config, '_clacoto_tests_home', None)
+        if home is None:
+            return ()
+        override = os.environ.get('CLACOTO_JOURNAL_FILE')
+        if override:
+            path = Path(override)
+        elif os.environ.get('CLACOTO_JOURNAL_DIR'):
+            path = Path(os.environ['CLACOTO_JOURNAL_DIR']) / 'events.jsonl'
+        else:
+            path = Path(home) / '.cache' / 'clacoto' / 'journal' / 'events.jsonl'
+        with open(path, 'rb') as handle:
+            handle.seek(max(0, handle.seek(0, 2) - 65536))
+            lines = handle.read().decode('utf-8', errors='ignore').splitlines()
+    except OSError:
+        return ()
+    for line in reversed(lines):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get('kind') != 'tests.run' or not isinstance(event.get('payload'), dict):
+            continue
+        payload = event['payload']
+        if repo_name and payload.get('repo') and payload.get('repo') != repo_name:
+            continue
+        for key in ('heavy', 'slowest'):
+            ids = tuple(str(one.get('id')) for one in (payload.get(key) or [])
+                        if isinstance(one, dict) and one.get('id'))
+            if ids:
+                return ids
+        return ()
+    return ()
 
 
 def _clacoto_tests_failing(stats) -> list:
@@ -1125,6 +1260,13 @@ def _clacoto_tests_run_payload(session, exitstatus):
         'fast': bool(getattr(config, '_clacoto_tests_fast', False)),
         'slowest': _clacoto_tests_slowest(stats),
     }
+    slow_seconds, memory_mib = _clacoto_tests_heavy_limits()
+    heavy, heavy_below = _clacoto_tests_heavy(
+        stats, getattr(config, '_clacoto_heavy_peaks', {}) or {}, slow_seconds, memory_mib,
+        _clacoto_tests_previous_heavy(config, out['repo']))
+    out['heavy'] = heavy
+    if heavy_below:
+        out['heavy_below'] = heavy_below
     failing = _clacoto_tests_failing(stats)
     if failing:
         out['failing'] = failing
@@ -1356,6 +1498,124 @@ def _clacoto_tests_memory_emit(session) -> None:
     except Exception:                    # noqa: BLE001 — the journal must not break the suite report
         return
     _clacoto_tests_emit(session, 'tests.memory', payload)
+
+
+# ── the per-test peak sampler ──
+# One daemon thread per worker samples, about every half a second and only while a test
+# runs, the memory of the test process AND all its descendants — a browser or a database a
+# test started counts, not only the pytest process itself. Each process counts by its own
+# memory, `(resident - shared)` pages from `/proc/<pid>/statm`, so pages shared by the
+# browser processes are not counted many times. The baseline is the same tree total at the
+# start of the test; `peak_mib` is the largest excess over it. A process that vanished is
+# skipped. A daemon container outside the process tree is not in the tree — the docs say so,
+# it is not chased. Failure-soft: a broken read never bends the test's result. The sampler
+# takes its `reader` and its `tick` as arguments, so the tests drive it with fakes and never
+# wait on a wall clock.
+
+_TESTS_PEAKS: dict = {}
+
+
+def _tests_isolation_proc_reader(pid):
+    """`(children, own MiB)` of one process, or None when it vanished.
+
+    Search: proc statm own memory, task children descendants, peak sampler reader.
+
+    Own memory is `(resident - shared)` pages from `/proc/<pid>/statm` (field 1 and 3);
+    children are the pids listed by `/proc/<pid>/task/*/children`. A vanished process
+    answers None; a process with no children file answers an empty list.
+    """
+    try:
+        with open(f'/proc/{pid}/statm', 'rb') as handle:
+            fields = handle.read().split()
+        own = max(0, int(fields[1]) - int(fields[3])) * _TESTS_MEM_PAGE_SIZE / 1048576.0
+    except (OSError, ValueError, IndexError):
+        return None
+    children = []
+    try:
+        import glob as _glob  # noqa: PLC0415 — local: the import must not cost every reader
+        for path in _glob.glob(f'/proc/{pid}/task/*/children'):
+            try:
+                with open(path, encoding='utf-8') as handle:
+                    children.extend(int(one) for one in handle.read().split() if one.isdigit())
+            except (OSError, ValueError):
+                continue
+    except Exception:                        # noqa: BLE001 — children are a best-effort walk
+        pass
+    return children, own
+
+
+def _tests_isolation_tree_mib(root_pid, reader) -> float:
+    """The own memory of a process and all its descendants, MiB; vanished processes skipped.
+
+    Search: descendant tree memory total, proc children walk.
+    """
+    total, seen, stack = 0.0, set(), [root_pid]
+    while stack:
+        pid = stack.pop()
+        if pid in seen:
+            continue
+        seen.add(pid)
+        got = reader(pid)
+        if got is None:
+            continue
+        children, own = got
+        total += float(own or 0.0)
+        stack.extend(children or ())
+    return total
+
+
+def _tests_isolation_peak_track(root_pid, reader, tick, stop) -> float:
+    """The largest tree excess over the start baseline, sampled while `stop` is unset.
+
+    Search: peak sampler track, baseline tree total, sample tick stop.
+
+    `reader` answers `_tests_isolation_proc_reader`'s shape, `tick(seconds)` waits one
+    interval — both injected, so a test drives the sampler with a fake tree and a tick that
+    stops it after a few rounds, never a wall clock. The first sample is the baseline; the
+    peak is the largest `total - baseline` over the later samples, floored at 0.0.
+    """
+    try:
+        baseline = _tests_isolation_tree_mib(root_pid, reader)
+    except Exception:                        # noqa: BLE001 — no baseline, no peak: honest zero
+        return 0.0
+    peak = 0.0
+    while not stop.is_set():
+        tick(TESTS_HEAVY_SAMPLE_S)
+        if stop.is_set():
+            break
+        try:
+            total = _tests_isolation_tree_mib(root_pid, reader)
+        except Exception:                    # noqa: BLE001 — one broken sample is skipped
+            continue
+        peak = max(peak, total - baseline)
+    return max(0.0, peak)
+
+
+@pytest.fixture(autouse=True)
+def _clacoto_tests_heavy_guard(request):
+    """Sample the test's process tree while it runs and record its peak for `tests.run`.
+
+    The thread is a daemon, one per worker, started before the test and stopped after it;
+    a test shorter than one tick records 0.0 — the honest "no sample landed", not a spike.
+    The result lands in `_TESTS_PEAKS` for the session finish, failure-soft throughout.
+    """
+    stop = threading.Event()
+    holder: list = []
+    thread = threading.Thread(target=lambda: holder.append(
+        _tests_isolation_peak_track(os.getpid(), _tests_isolation_proc_reader,
+                                    time.sleep, stop)), daemon=True)
+    try:
+        thread.start()
+    except Exception:                        # noqa: BLE001 — no thread, the test runs on
+        thread = None
+    yield
+    stop.set()
+    if thread is not None:
+        thread.join(timeout=2.0)
+    try:
+        _TESTS_PEAKS[request.node.nodeid] = float(holder[0]) if holder else 0.0
+    except Exception:                        # noqa: BLE001 — the peak never bends the result
+        pass
 
 
 # The UNIVERSAL process-lifetime caches, keyed by paths or names: a test's `tmp_path` root must not

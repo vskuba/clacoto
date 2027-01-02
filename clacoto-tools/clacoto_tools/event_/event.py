@@ -128,6 +128,8 @@ EVENTS = [
             EventField('trigger', 'str', required=True),
             EventField('fast', 'bool', required=True),
             EventField('slowest', 'list[dict]', required=True),
+            EventField('heavy', 'list[dict]'),
+            EventField('heavy_below', 'list[dict]'),
             EventField('failing', 'list[dict]'),
             EventField('slot_wait_s', 'number'),
         ),

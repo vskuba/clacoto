@@ -61,6 +61,21 @@ SETTINGS = (
                   bounds=(0.0, 720.0), step=1.0, unit='h', tab='tests', group='failed_runs',
                   order=70,
                   env='CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS', owner='tests_/tests_sandbox.py'),
+    ConfigSetting(key='tests.slow_seconds', label='Slow test: longer than', kind='int',
+                  default=10, short='',
+                  help='A test that takes at least this long counts as slow in the Tests page. '
+                       'Lower it to see more slow tests; raise it to keep only the longest.',
+                  bounds=(1, 3600), step=1, unit='s', tab='tests', group='slow_and_heavy',
+                  order=80,
+                  env='CLACOTO_TESTS_SLOW_SECONDS', owner='tests_/tests_isolation.py'),
+    ConfigSetting(key='tests.memory_mib', label='Heavy test: more memory than', kind='int',
+                  default=200, short='',
+                  help='A test whose process and its children peak at least this far above the '
+                       'start level counts as heavy in the Tests page. Lower it to see more '
+                       'memory-heavy tests; raise it to keep only the biggest.',
+                  bounds=(1, 65536), step=10, unit='MiB', tab='tests', group='slow_and_heavy',
+                  order=90,
+                  env='CLACOTO_TESTS_MEMORY_MIB', owner='tests_/tests_isolation.py'),
     ConfigSetting(key='retro.channels', label='Subagent channels', kind='json',
                   default=[{'name': 'native', 'tool': 'Agent', 'out': '', 'in': '',
                             'out_field': 'prompt'}],

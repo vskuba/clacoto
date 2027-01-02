@@ -309,6 +309,7 @@ def test_the_tools_package_rows_are_the_seams_the_card_named():
     tools_keys = {
         'tests.workers', 'tests.memory_limit_mb', 'tests.dist', 'tests.fast',
         'tests.slots', 'tests.sandbox_keep_failed', 'tests.sandbox_keep_max_age_hours',
+        'tests.slow_seconds', 'tests.memory_mib',
         'retro.channels', 'loop.quiet_hours', 'loop.create_min_occurrences',
         'loop.create_min_sessions', 'loop.create_min_days', 'loop.improve_min_occurrences',
         'loop.archive_days', 'loop.universal_min_occurrences',

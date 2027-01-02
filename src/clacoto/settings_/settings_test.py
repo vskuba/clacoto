@@ -66,6 +66,8 @@ _PLACES = {
     'tests.dist': ('tests', 'full_run', 50),
     'tests.sandbox_keep_failed': ('tests', 'failed_runs', 60),
     'tests.sandbox_keep_max_age_hours': ('tests', 'failed_runs', 70),
+    'tests.slow_seconds': ('tests', 'slow_and_heavy', 80),
+    'tests.memory_mib': ('tests', 'slow_and_heavy', 90),
     'release.lost_rules': ('lekalo14', 'runs', 10),
     'hooks.titles': ('hooks', 'clacoto_hooks', 10),
     'hooks.title_colours': ('hooks', 'clacoto_hooks', 20),

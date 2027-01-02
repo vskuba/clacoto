@@ -196,7 +196,8 @@ CLACOTO_JOURNAL_KINDS = {
     'memory.skipped': {'text_fields': ('query',), 'human_fields': ('query',)},
     # One pytest session's outcome: the suite's machine facts (counts, seconds, the slowest
     # and the failing test ids). No test output, no people's words — the ids are repo-relative node ids.
-    'tests.run': {'text_fields': ('repo', 'suite', 'trigger', 'slowest.*.id', 'failing.*.id'),
+    'tests.run': {'text_fields': ('repo', 'suite', 'trigger', 'slowest.*.id', 'failing.*.id',
+                                  'heavy.*.id', 'heavy_below.*.id'),
                   'human_fields': ()},
     # One run that wrote into the real home (the live-HOME guard): the count, the first
     # `~`-relative paths, the caller and the repository. Paths are machine facts, no people's words.
