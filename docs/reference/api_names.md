@@ -13,7 +13,7 @@ renders this block is `python -m clacoto.docs_.docs_blocks --docs`; the list is 
 `clacoto_api.py` and is never edited by hand.
 
 <!-- generated:api-names -->
-API level: **38**.
+API level: **39**.
 
 | Name | Address |
 |---|---|
@@ -51,6 +51,10 @@ API level: **38**.
 | `job_store_read` | `clacoto.job_.job_store` |
 | `job_store_update` | `clacoto.job_.job_store` |
 | `job_validate_time_is_hhmm` | `clacoto.job_.job_validate` |
+| `job_own_schedule_read` | `clacoto.job_.job_own_schedule` |
+| `job_own_schedule_get` | `clacoto.job_.job_own_schedule` |
+| `job_own_schedule_set` | `clacoto.job_.job_own_schedule` |
+| `job_record_descriptions` | `clacoto.job_.job_record` |
 | `clacoto_report_sections_collect` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_sections_contract` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_sections_group_default` | `clacoto.clacoto.clacoto_report` |

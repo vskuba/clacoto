@@ -41,6 +41,15 @@ job_runner_execute:
               "def job_runner_parse_answer(output: bytes) -> dict:"]
 
 
+job_own_schedule:
+  description: The person's own job schedules, job-schedules.json beside the job store
+  files: "src/clacoto/job_/job_own_schedule.py"
+  code:
+    contain: ["def job_own_schedule_read(store_path='') -> dict:",
+              "def job_own_schedule_get(owner, name, store_path='') -> str:",
+              "def job_own_schedule_set(owner, name, schedule, now=None, store_path='') -> dict:"]
+
+
 job_record:
   description: One frozen job declaration and the discovery of clacoto.jobs records
   files: "src/clacoto/job_/job_record.py"

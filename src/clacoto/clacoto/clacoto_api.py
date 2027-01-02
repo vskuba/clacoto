@@ -137,7 +137,8 @@ import sys
 # accessor (`clacoto_report_page_refresh_s`, whose setting changed nothing) left the list.
 # Level 37 froze `event_note`: the Overview answers write through it.
 # Level 38 froze the Human decisions answer and the job store reads the Inspect Overview run uses.
-CLACOTO_API_LEVEL = 38
+# Level 39 froze the person's own job schedule (read, get, set) and declared job descriptions.
+CLACOTO_API_LEVEL = 39
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -178,6 +179,10 @@ CLACOTO_API_NAMES = (
     'clacoto.job_.job_store:job_store_read',
     'clacoto.job_.job_store:job_store_update',
     'clacoto.job_.job_validate:job_validate_time_is_hhmm',
+    'clacoto.job_.job_own_schedule:job_own_schedule_read',
+    'clacoto.job_.job_own_schedule:job_own_schedule_get',
+    'clacoto.job_.job_own_schedule:job_own_schedule_set',
+    'clacoto.job_.job_record:job_record_descriptions',
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_collect',
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_contract',
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_group_default',

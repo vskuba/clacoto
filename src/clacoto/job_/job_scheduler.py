@@ -16,6 +16,7 @@ due times, failure state and the last 50 runs.
 import threading
 import time
 
+from clacoto.job_.job_own_schedule import job_own_schedule_get
 from clacoto.job_.job_runner import (job_runner_apply_result, job_runner_apply_script_events,
                                      job_runner_execute)
 from clacoto.job_.job_schedule import job_schedule_after_due, job_schedule_next, job_schedule_parse
@@ -94,11 +95,10 @@ class JobScheduler:
                 continue
             for name in sorted(jobs):
                 job = jobs[name]
-                schedule = job.get('schedule') or ''
+                job = self._sync_time_setting(owner, name, job, now)
+                schedule = self._effective_schedule(job)
                 if not schedule:
                     continue
-                job = self._sync_time_setting(owner, name, job, now)
-                schedule = job.get('schedule') or ''
                 due = job.get('next_due')
                 if due is None:
                     self._set_next_due(owner, name, now)
@@ -236,11 +236,12 @@ class JobScheduler:
     def _set_next_due(self, owner: str, name: str, now: float) -> None:
         def change(records):
             job = records.get(owner, {}).get(name)
-            if not isinstance(job, dict) or job.get('schedule') is None:
+            if not isinstance(job, dict) or job.get('next_due') is not None:
                 return False, False
-            if job.get('next_due') is not None:
+            schedule = self._effective_schedule(job)
+            if not schedule:
                 return False, False
-            job['next_due'] = job_schedule_next(self._effective_schedule(job), now)
+            job['next_due'] = job_schedule_next(schedule, now)
             return True, True
 
         try:
@@ -249,28 +250,11 @@ class JobScheduler:
             pass
 
     def _effective_schedule(self, job: dict) -> str:
-        """The schedule the scheduler uses: a valid HH:MM setting value overrides a daily schedule.
+        """The schedule the scheduler uses: the person's first, then a daily time setting.
 
-        Search: effective job schedule, time setting overrides daily schedule, invalid setting keeps schedule.
+        Search: effective job schedule, person schedule wins, time setting overrides daily schedule.
         """
-        schedule = job.get('schedule') or ''
-        key = job.get('time_setting') or ''
-        if not key:
-            return schedule
-        try:
-            parsed = job_schedule_parse(schedule)
-        except ValueError:
-            return schedule
-        if not parsed or parsed.get('kind') != 'daily':
-            return schedule
-        try:
-            value = self._setting_get(key)
-        except Exception:                                     # noqa: BLE001 — a bad setting keeps its schedule
-            return schedule
-        if not job_validate_time_is_hhmm(value):
-            return schedule
-        hour, minute = value.strip().split(':')
-        return f'daily {int(hour):02d}:{int(minute):02d}'
+        return job_scheduler_effective(job, self._store_path or '', self._setting_get)
 
     def _sync_time_setting(self, owner: str, name: str, job: dict, now: float) -> dict:
         """Move a future next_due when the time setting changed; a day that already ran keeps its run.
@@ -280,10 +264,18 @@ class JobScheduler:
         Only a future next_due moves (a due one is made up once as today); a moved time takes
         the next occurrence strictly after now, so a day that already ran never runs again.
         """
+        if job_own_schedule_get(owner, name, self._store_path or ''):
+            return job
         if not job.get('time_setting') or job.get('next_due') is None:
             return job
         effective = self._effective_schedule(job)
         if effective == (job.get('schedule') or ''):
+            return job
+        try:
+            parsed = job_schedule_parse(effective)
+        except ValueError:
+            return job
+        if not parsed or parsed.get('kind') != 'daily':
             return job
         from datetime import datetime
 
@@ -317,12 +309,11 @@ class JobScheduler:
             job = records.get(owner, {}).get(name)
             if not isinstance(job, dict):
                 return False, False
-            schedule = job.get('schedule') or ''
+            schedule = self._effective_schedule(job)
             due = job.get('next_due')
             if not schedule or due is None or float(due) > now:
                 return False, False
-            job['next_due'] = job_schedule_after_due(self._effective_schedule(job),
-                                                     float(due), now)
+            job['next_due'] = job_schedule_after_due(schedule, float(due), now)
             ok['written'] = True
             return True, True
 
@@ -343,6 +334,41 @@ class JobScheduler:
                 if callable(self._trouble):
                     self._trouble(None)
             self._stop.wait(self.poll_s)
+
+
+def job_scheduler_effective(job: dict, store_path='', setting_get=None, own_schedule=None) -> str:
+    """The effective schedule of one job: the person's own, else the declared with any daily setting.
+
+    Search: effective job schedule, person schedule first, time setting daily override.
+
+    When `own_schedule` is given, it stands in for the person's schedule file value; None reads
+    the file. A person's schedule wins over both the declared schedule and `time_setting`.
+    """
+    owner = str(job.get('owner') or '')
+    name = str(job.get('name') or '')
+    if own_schedule is None:
+        own_schedule = job_own_schedule_get(owner, name, store_path) if owner and name else ''
+    if own_schedule:
+        return own_schedule
+    schedule = job.get('schedule') or ''
+    key = job.get('time_setting') or ''
+    if not key:
+        return schedule
+    try:
+        parsed = job_schedule_parse(schedule)
+    except ValueError:
+        return schedule
+    if not parsed or parsed.get('kind') != 'daily':
+        return schedule
+    getter = setting_get if setting_get is not None else _job_scheduler_setting_get
+    try:
+        value = getter(key)
+    except Exception:                                     # noqa: BLE001 — a bad setting keeps its schedule
+        return schedule
+    if not job_validate_time_is_hhmm(value):
+        return schedule
+    hour, minute = value.strip().split(':')
+    return f'daily {int(hour):02d}:{int(minute):02d}'
 
 
 def _job_scheduler_setting_get(key: str):

@@ -19,9 +19,9 @@ import importlib.metadata
 from dataclasses import dataclass
 
 from clacoto.job_.job_validate import (job_validate_args, job_validate_command_name,
-                                       job_validate_name, job_validate_schedule,
-                                       job_validate_time_setting, job_validate_timeout,
-                                       job_validate_title)
+                                       job_validate_description, job_validate_name,
+                                       job_validate_schedule, job_validate_time_setting,
+                                       job_validate_timeout, job_validate_title)
 
 JOB_RECORD_EXTENSION_GROUP = 'clacoto.jobs'
 _JOB_RECORD_SUFFIX = '.job_.job'
@@ -36,6 +36,8 @@ class JobRecord:
     `command` names a console script of the runtime environment (never a path); `args` are its
     fixed arguments; `schedule` is empty for a job run only on request; `timeout` is seconds.
     `time_setting` names a setting whose HH:MM value moves a daily schedule on each poll.
+    `description` is the short plain English account the Planned page shows beside the job;
+    it belongs to the declaration and is never sent to the job store.
     """
     name: str
     title: str
@@ -44,6 +46,7 @@ class JobRecord:
     schedule: str = ''
     timeout: int = 60
     time_setting: str = ''
+    description: str = ''
 
     def __post_init__(self):
         object.__setattr__(self, 'name', job_validate_name(self.name))
@@ -53,6 +56,7 @@ class JobRecord:
         object.__setattr__(self, 'schedule', job_validate_schedule(self.schedule))
         object.__setattr__(self, 'timeout', job_validate_timeout(self.timeout))
         object.__setattr__(self, 'time_setting', job_validate_time_setting(self.time_setting))
+        object.__setattr__(self, 'description', job_validate_description(self.description))
 
 
 def job_record_discover(*, with_owners: bool = False) -> dict:
@@ -109,6 +113,24 @@ def job_record_discover(*, with_owners: bool = False) -> dict:
     if with_owners:
         out['owners'] = owners
     return out
+
+
+def job_record_descriptions() -> dict:
+    """Return the declared descriptions of the installed jobs: `{owner: {name: text}}`.
+
+    Search: declared job descriptions, job descriptions by owner, planned job description.
+
+    Only records that declare a description appear in the map; discovery errors stay in
+    `job_record_discover` and never turn into a failed description read.
+    """
+    found = job_record_discover(with_owners=True)
+    answer = {}
+    for owner, records in sorted((found.get('owners') or {}).items()):
+        for record in records:
+            text = getattr(record, 'description', '') or ''
+            if text:
+                answer.setdefault(str(owner), {})[record.name] = text
+    return answer
 
 
 def _job_record_registration(raw) -> list:

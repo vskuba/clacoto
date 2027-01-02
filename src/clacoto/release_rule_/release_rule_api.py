@@ -257,6 +257,12 @@ _LINT_API_LEVELS = {
         'clacoto.job_.job_store:job_store_update',
         'clacoto.job_.job_validate:job_validate_time_is_hhmm',
     ),
+    39: (
+        'clacoto.job_.job_own_schedule:job_own_schedule_get',
+        'clacoto.job_.job_own_schedule:job_own_schedule_read',
+        'clacoto.job_.job_own_schedule:job_own_schedule_set',
+        'clacoto.job_.job_record:job_record_descriptions',
+    ),
 }
 
 def _lint_imported_frozen_names(root):

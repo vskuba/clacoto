@@ -22,6 +22,7 @@ from clacoto.job_.job_schedule import job_schedule_parse
 
 JOB_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
 JOB_TITLE_CHARS = 200
+JOB_DESCRIPTION_CHARS = 500
 JOB_COMMAND_MAX_ARGS = 64
 JOB_COMMAND_ARG_CHARS = 4096
 JOB_FIELDS = frozenset(('name', 'title', 'command', 'schedule', 'timeout', 'declared',
@@ -131,6 +132,30 @@ def job_validate_timeout(value) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 3600:
         raise _JobFieldError('timeout must be an integer between 1 and 3600 seconds')
     return value
+
+
+def job_validate_description(value) -> str:
+    """Clean one paragraph of one or two sentences and cap it at 500 characters; never raises on empty.
+
+    Search: validate job description, declared job description, job description sentences.
+
+    A missing or empty description is allowed — a job may declare none. A non-text value,
+    NUL, text over the limit or more than two sentence ends is refused.
+    """
+    if value is None:
+        return ''
+    if not isinstance(value, str):
+        raise _JobFieldError('description must be text')
+    if '\x00' in value:
+        raise _JobFieldError('description must not contain NUL')
+    clean = ''.join(' ' if ord(ch) < 32 or ord(ch) == 127 else ch for ch in value)
+    clean = ' '.join(clean.split())
+    if len(clean) > JOB_DESCRIPTION_CHARS:
+        raise _JobFieldError(
+            f'description must be at most {JOB_DESCRIPTION_CHARS} characters')
+    if len(re.findall(r'[.!?](?=\s|$)', clean)) > 2:
+        raise _JobFieldError('description must be one or two sentences')
+    return clean
 
 
 def job_validate_schedule(value) -> str:

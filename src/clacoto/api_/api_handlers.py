@@ -47,6 +47,7 @@ def api_handlers_jobs_create(request) -> tuple:
     schedule and the request clock; the runs and the failure state stay with the job.
     """
     from clacoto.job_.job_schedule import job_schedule_next
+    from clacoto.job_.job_scheduler import job_scheduler_effective
     from clacoto.job_.job_store import job_store_update
     from clacoto.job_.job_validate import job_validate_definition, job_validate_name
 
@@ -76,9 +77,13 @@ def api_handlers_jobs_create(request) -> tuple:
             answer.update({'status': 400, 'body': {'ok': False, 'error': str(bad)}})
             return False, False
         now = float(request.now)
-        next_due = job_schedule_next(fields['schedule'], now)
+        store_path = getattr(scheduler, 'store_path', None) or ''
+        effective = job_scheduler_effective(
+            {**fields, 'owner': owner, 'name': name}, store_path)
+        next_due = job_schedule_next(effective, now)
         if isinstance(existing, dict):
-            if existing.get('schedule') == fields['schedule'] and existing.get('next_due'):
+            old_effective = job_scheduler_effective(existing, store_path)
+            if old_effective == effective and existing.get('next_due'):
                 next_due = existing['next_due']   # registered again as it was: its time stands
             record = dict(existing)
             record.update({'title': fields['title'], 'command': fields['command'],

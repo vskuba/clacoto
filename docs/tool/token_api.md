@@ -99,9 +99,15 @@ stops them, and removing an add-on removes its jobs. The child starts in HOME an
 definition, `job_schedule` parses the three forms and computes the next start, `job_scheduler`
 owns the service clock and the one-run-per-job rule, `job_runner` executes the command with a
 clean environment (PATH, HOME, LANG, LC_ALL, TZ; no token variable), lower priority and a
-bounded output tail, and `job_stats` builds the `meta.jobs` map keyed by `owner/name` with the
-definition, `next_due`, the stored `running` flag, the last run's `last_start`, `last_status`,
-`last_seconds`, `last_summary`, `failing` and the last 50 runs. `token_stats` builds the
+bounded output tail, `job_own_schedule` keeps the person's own schedule in
+`job-schedules.json` beside the store (0600, side lock, atomic replace) and moves the job's
+`next_due` with it, and `job_stats` builds the `meta.jobs` map keyed by `owner/name` with the
+definition, `description`, `declared_schedule`, `own_schedule` (`''` when unset), the effective
+`schedule`, `timeout`, `next_due`, the stored `running` flag, the last run's `last_start`,
+`last_status`, `last_seconds`, `last_summary`, `failing` and the last 50 runs. The person's
+schedule wins over the declared schedule and over `time_setting`; an empty person schedule
+returns the job to its declared schedule. `job_record_descriptions()` answers the declared
+descriptions as `{owner: {name: text}}` without sending them to the job store. `token_stats` builds the
 `meta.tokens` list (name, rights, created, last_used; never a hash). The dashboard reads both
 fresh through `clacoto_report_jobs()` and `clacoto_report_tokens()` without rebuilding the model.
 
@@ -126,7 +132,8 @@ event; a good answer's events are sent with the token owner as source and capped
 
 A package declares its jobs once in `job_/job.py`: `JOBS` is a list of `JobRecord` objects from
 `clacoto.job_.job_record`, with `name`, `title`, `command` (a console script name of the runtime
-environment, never a path), optional `args`, `schedule` and `timeout`. The package registers the
+environment, never a path), optional `args`, `schedule`, `timeout` and `description` (one or
+two plain English sentences for the Planned page, validated and kept out of the job store). The package registers the
 group `clacoto.jobs` in `pyproject.toml` with the spelling `<package>.job_.job:JOBS`.
 
 ```python
@@ -183,19 +190,20 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          bf3128e1
+page          1e9367c1
 api_handlers  617652cb  unverified
 api_outbox    ff778642  unverified
 api_routes    76d67083  unverified
 api_server    ba239a36  unverified
 job           75451162  unverified
-job_record    119295a4  unverified
+job_own_schedule 917cc9c5  unverified
+job_record    1ee55c6f  unverified
 job_runner    caed7927  unverified
 job_schedule  0597ec96  unverified
-job_scheduler 4ac46d28  unverified
-job_stats     e35ddeb5  unverified
+job_scheduler c420726b  unverified
+job_stats     f2c092aa  unverified
 job_store     cb630e98  unverified
-job_validate  aeec42ec  unverified
+job_validate  934e2b36  unverified
 service       1b219212  unverified
 token         9801810d  unverified
 token_filter  79e71863  unverified
