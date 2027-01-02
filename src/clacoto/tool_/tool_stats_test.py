@@ -1161,6 +1161,103 @@ def test_hooks_page_names_hook_asks_and_puts_a_hook_block_under_denies(tmp_path)
     assert agg['metrics']['second_try'] == 1
 
 
+def test_hooks_last_slow_above_budget_not_at_budget(tmp_path):
+    """hook_last.slow records only a run strictly above the check's model budget."""
+    journal = _write(tmp_path, 'hook-last-budget.jsonl', [
+        _hook_event(tmp_path, 'hook.timing',
+                    {'event': 'PreToolUse:Bash', 'timings': {'find_first': 100.1},
+                     'total_ms': 100.1, 'budget_ms': 1000.0, 'skipped': {}}, NOW - 300),
+        _hook_event(tmp_path, 'hook.timing',
+                    {'event': 'PreToolUse:Bash', 'timings': {'find_first': 100.0},
+                     'total_ms': 100.0, 'budget_ms': 1000.0, 'skipped': {}}, NOW - 200)])
+    model = _model_j(tmp_path, journal_path=journal)
+    hooks = next(s for s in model['sections'] if s['id'] == 'hooks')
+    assert hooks['items']['checks']['find_first']['budget_ms'] == 100
+    cell = hooks['data'][tool_stats_base_day_key(NOW - 300)]['proj']
+    assert cell['hook_last']['find_first']['slow'] == NOW - 300
+
+
+def test_hooks_last_slow_keeps_newest_run(tmp_path):
+    """Two slow runs of one hook keep the newest time, not the last row read."""
+    journal = _write(tmp_path, 'hook-last-newest.jsonl', [
+        _hook_event(tmp_path, 'hook.timing',
+                    {'event': 'PreToolUse:Bash', 'timings': {'find_first': 130.0},
+                     'total_ms': 130.0, 'budget_ms': 1000.0, 'skipped': {}}, NOW - 200),
+        _hook_event(tmp_path, 'hook.timing',
+                    {'event': 'PreToolUse:Bash', 'timings': {'find_first': 120.0},
+                     'total_ms': 120.0, 'budget_ms': 1000.0, 'skipped': {}}, NOW - 300)])
+    model = _model_j(tmp_path, journal_path=journal)
+    hooks = next(s for s in model['sections'] if s['id'] == 'hooks')
+    cell = hooks['data'][tool_stats_base_day_key(NOW - 200)]['proj']
+    assert cell['hook_last']['find_first']['slow'] == NOW - 200
+
+
+def test_hooks_last_followed_deny_has_no_not_followed(tmp_path):
+    """A deny the follow rule obeys carries no not_followed; an unfollowed deny keeps its time."""
+    journal = _write(tmp_path, 'hook-last-follow.jsonl', [
+        _hook_event(tmp_path, 'hook.decision',
+                    {'hook': 'find_first', 'verdict': 'deny', 'event': 'PreToolUse',
+                     'key': 'Write', 'valve_used': ''}, NOW - 300),
+        _hook_event(tmp_path, 'find.show',
+                    {'kind': 'flat', 'query': 'deploy report',
+                     'steps': [{'lexical': 'clacoto.tool_.tool_stats'}]}, NOW - 200),
+        _hook_event(tmp_path, 'hook.decision',
+                    {'hook': 'deploy', 'verdict': 'deny', 'event': 'PreToolUse',
+                     'key': 'git', 'valve_used': ''}, NOW - 100)])
+    model = _model_j(tmp_path, journal_path=journal)
+    hooks = next(s for s in model['sections'] if s['id'] == 'hooks')
+    cell = hooks['data'][tool_stats_base_day_key(NOW - 100)]['proj']
+    assert 'find_first' not in cell.get('hook_last', {})
+    assert cell['hook_last']['deploy'] == {'not_followed': NOW - 100}
+    rows = _tool_stats_aggregate(model, 'hooks', model['days'])['items']['hooks']
+    assert rows['find_first'][7] == 1 and rows['deploy'][7] == 0
+
+
+def test_hooks_last_ignores_hook_without_budget(tmp_path):
+    """A hook with no registered or event budget has no slow time, however long it ran."""
+    journal = _write(tmp_path, 'hook-last-nobudget.jsonl', [
+        _hook_event(tmp_path, 'hook.timing',
+                    {'event': 'PreToolUse:Bash', 'timings': {'plugin_check': 999.0},
+                     'total_ms': 999.0, 'budget_ms': 0.0, 'skipped': {}}, NOW - 300)])
+    model = _model_j(tmp_path, journal_path=journal)
+    hooks = next(s for s in model['sections'] if s['id'] == 'hooks')
+    cell = hooks['data'][tool_stats_base_day_key(NOW - 300)]['proj']
+    assert 'plugin_check' in cell['tool_durs']
+    assert 'hook_last' not in cell
+
+
+def test_hooks_last_absent_when_nothing_qualified(tmp_path):
+    """A cell without a slow run or an unfollowed deny carries no hook_last key."""
+    empty = _model_j(tmp_path, journal_path=_write(tmp_path, 'hook-last-empty.jsonl', []))
+    hooks = next(s for s in empty['sections'] if s['id'] == 'hooks')
+    assert not any('hook_last' in bucket
+                   for by_proj in hooks['data'].values() for bucket in by_proj.values())
+    journal = _write(tmp_path, 'hook-last-below.jsonl', [
+        _hook_event(tmp_path, 'hook.timing',
+                    {'event': 'PreToolUse:Bash', 'timings': {'find_first': 50.0},
+                     'total_ms': 50.0, 'budget_ms': 1000.0, 'skipped': {}}, NOW - 300)])
+    model = _model_j(tmp_path, journal_path=journal)
+    hooks = next(s for s in model['sections'] if s['id'] == 'hooks')
+    cell = hooks['data'][tool_stats_base_day_key(NOW - 300)]['proj']
+    assert 'hook_last' not in cell
+
+
+def test_hooks_last_merge_keeps_newest_across_days_and_projects(tmp_path):
+    """Aggregating days or projects keeps the newest hook timestamp, never their sum."""
+    model = {'days': ['2026-12-15', '2026-12-16'], 'meta': {},
+             'sections': [{'id': 'hooks', 'data': {
+                 '2026-12-15': {
+                     'alpha': {'hook_last': {'find_first': {'slow': 100.0, 'not_followed': 40.0}}},
+                     'beta': {'hook_last': {'find_first': {'slow': 300.0}}}},
+                 '2026-12-16': {
+                     'alpha': {'hook_last': {'find_first': {'slow': 210.0, 'not_followed': 60.0}}},
+                     'beta': {'hook_last': {'find_first': {'not_followed': 500.0}}}}}}]}
+    agg = _tool_stats_aggregate(model, 'hooks', model['days'])
+    assert agg['items']['hook_last']['find_first'] == {'slow': 300.0, 'not_followed': 500.0}
+    one = _tool_stats_aggregate(model, 'hooks', model['days'], 'alpha')
+    assert one['items']['hook_last']['find_first'] == {'slow': 210.0, 'not_followed': 60.0}
+
+
 def test_model_deploy_run_ids_split_back_to_back_runs(tmp_path):
     """Data bug 9: steps sharing a `run` id group as one integration; two ids are two runs —
     even a minute apart. The legacy rows (no id) keep the old gap rule untouched."""
@@ -2462,6 +2559,12 @@ def test_a_mixed_journal_adds_up_old_and_new_words(tmp_path):
     assert mixed_agg['items']['hooks'] == new_agg['items']['hooks']
     assert mixed_agg['metrics']['denies'] == new_agg['metrics']['denies'] == 2
     assert 'gates' not in mixed_agg['items']                   # one word leaves, whatever came in
+
+
+def _hook_event(tmp_path, kind, payload, t, project='proj', session='s1'):
+    """One unified journal event for the hooks-section fixtures."""
+    return {'v': 1, 't': t, 'kind': kind, 'session': session, 'project': project,
+            'cwd': str(tmp_path / project), 'payload': payload}
 
 
 def _journal(tmp_path):
