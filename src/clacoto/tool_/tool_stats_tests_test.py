@@ -96,6 +96,25 @@ def test_the_remarkable_runs_name_what_failed_and_how_large_it_was(monkeypatch):
     assert rows[0]['fixed_t'] == NOW - 20 and rows[1]['fixed_t'] is None
 
 
+def test_heavy_collect_keeps_heavy_and_below_and_old_slowest(monkeypatch):
+    """Heavy rows carry heavy and heavy_below entries; old rows take slowest over the slow limit only."""
+    monkeypatch.setattr(tst, '_tests_heavy_limits', lambda: (10.0, 200.0))
+    journal = [
+        _run(NOW - 300, heavy=[{'id': 'a::slow', 'sec': 12.0, 'peak_mib': 50.0},
+                               {'id': 'a::big', 'sec': 2.0, 'peak_mib': 300.0}],
+             heavy_below=[{'id': 'a::left', 'sec': 1.0, 'peak_mib': 20.0}]),
+        _run(NOW - 200, slowest=[{'id': 'a::old', 'sec': 15.0}, {'id': 'a::fast', 'sec': 3.0}]),
+    ]
+    items = {}
+    tst.tool_stats_tests_heavy_collect(journal, items)
+    rows = sorted(items['heavy'].values(), key=lambda row: row['t'])
+    assert [(row['id'], row['sec'], row['peak_mib']) for row in rows] == [
+        ('a::slow', 12.0, 50.0), ('a::big', 2.0, 300.0), ('a::left', 1.0, 20.0),
+        ('a::old', 15.0, None)]
+    assert all(row['repo'] == 'clacoto' and row['trigger'] == 'manual' for row in rows)
+    assert items['heavy_limits'] == {'slow_seconds': 10.0, 'memory_mib': 200.0}
+
+
 def test_a_failed_run_is_fixed_by_the_first_later_green_whole_suite():
     """The first later green run fixes, not the newest one; a run with no later green stays open."""
     journal = [_run(NOW - 500, failed=1, exitstatus=1),

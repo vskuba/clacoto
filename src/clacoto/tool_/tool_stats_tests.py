@@ -76,6 +76,8 @@ TESTS_MEMORY_AFTER_RUN_S = 5.0
 # How many runs the list of remarkable runs keeps: the latest that did not pass, the largest others.
 TESTS_REMARKABLE_FAILED = 4000
 TESTS_REMARKABLE_LARGE = 30
+# How many heavy observations the item map keeps: the newest ones, one per heavy test per run.
+TESTS_HEAVY_KEEP = 30000
 # Folders of experiments: a copy there is no repository, whatever its folder is called.
 TESTS_TEMPORARY_ROOTS = ('/tmp/', '/var/tmp/')
 # cwd -> git main root, so a journal with many runs asks git once per folder.
@@ -169,6 +171,69 @@ def tool_stats_tests_remarkable_collect(journal: list, items: dict) -> None:
     keep = [row for row in rows if not row['ok']][-TESTS_REMARKABLE_FAILED:]
     keep += sorted((row for row in rows if row['ok']), key=lambda row: -row['mib'])[:TESTS_REMARKABLE_LARGE]
     items['remarkable'] = {f"{row['t']:.3f}|{row['caller']}": row for row in keep}
+
+
+def _tests_heavy_limits() -> tuple:
+    """The slow/heavy thresholds from the Tests tab settings; defaults 10 s and 200 MiB.
+
+    Search: heavy limits settings slow_seconds memory_mib collector.
+    """
+    slow, mem = 10.0, 200.0
+    try:
+        from clacoto_tools.config_.config_setting import config_setting_get  # noqa: PLC0415
+        got_slow = config_setting_get('tests.slow_seconds')
+        got_mem = config_setting_get('tests.memory_mib')
+        if isinstance(got_slow, (int, float)) and not isinstance(got_slow, bool):
+            slow = float(got_slow)
+        if isinstance(got_mem, (int, float)) and not isinstance(got_mem, bool):
+            mem = float(got_mem)
+    except Exception:                        # noqa: BLE001 — the limits must not break the page
+        pass
+    return max(0.0, slow), max(0.0, mem)
+
+
+def tool_stats_tests_heavy_collect(journal: list, items: dict) -> None:
+    """Fill the item maps `heavy` (one observation per heavy test per run) and `heavy_limits`.
+
+    Search: heavy tests observations, slow and heavy item map, median of last five runs.
+
+    A run that carries `heavy` contributes its heavy entries and its `heavy_below` entries
+    (previous heavy tests that ran below the limits now). A journal row written before
+    `heavy` existed contributes its `slowest` entries at or over the slow limit, with no
+    memory figure — the page shows `—`, never an invented one. The page takes the median
+    of a test's last five observations inside the chosen interval, so a run's observation
+    stands alone here, in time order. `heavy_limits` carries the thresholds the page
+    judges the medians against, read once from the settings rows.
+    """
+    slow_seconds, memory_mib = _tests_heavy_limits()
+    items['heavy_limits'] = {'slow_seconds': slow_seconds, 'memory_mib': memory_mib}
+    rows = []
+    for event in sorted(journal, key=lambda e: float(e.get('t') or 0)):
+        if event.get('kind') != 'tests.run':
+            continue
+        p = event.get('payload') or {}
+        t = float(event.get('t') or 0)
+        rec = _tests_run_record(event)
+        repo = _tests_remarkable_repo(event, rec)
+        if 'heavy' in p:
+            entries = [(one, True) for one in (p.get('heavy') or ())]
+            entries += [(one, True) for one in (p.get('heavy_below') or ())]
+        else:
+            entries = [(one, False) for one in (p.get('slowest') or ())
+                       if float(one.get('sec') or 0) >= slow_seconds]
+        for one, has_peak in entries:
+            if not isinstance(one, dict) or not one.get('id'):
+                continue
+            peak = one.get('peak_mib')
+            rows.append({
+                't': t, 'at': datetime.fromtimestamp(t).strftime('%Y-%m-%dT%H:%M'),
+                'repo': repo, 'id': str(one['id']),
+                'sec': round(float(one.get('sec') or 0), 3),
+                'peak_mib': (round(float(peak), 1) if has_peak and peak is not None else None),
+                'trigger': rec['trigger'],
+            })
+    keep = rows[-TESTS_HEAVY_KEEP:]
+    items['heavy'] = {f"{row['t']:.3f}|{row['repo']}|{row['id']}": row for row in keep}
 
 
 def tool_stats_tests_callers_collect(journal: list, data: dict, items: dict, bucket_key=None) -> None:
@@ -405,6 +470,8 @@ def _tests_run_record(event: dict) -> dict:
         'fast': bool(p.get('fast')),
         'slot_wait_s': float(p.get('slot_wait_s') or 0),
         'slowest': list(p.get('slowest') or []),
+        'heavy': list(p.get('heavy') or []),
+        'heavy_below': list(p.get('heavy_below') or []),
         'backfill': False,
         'ok': failed == 0 and errors == 0 and int(p.get('exitstatus') or 0) == 0,
     }

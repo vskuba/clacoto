@@ -11,6 +11,7 @@ from clacoto.tool_.tool_stats_tests import (tool_stats_tests_callers_collect,
                                             tool_stats_tests_collect,
                                             tool_stats_tests_coverage_collect,
                                             tool_stats_tests_coverage_record,
+                                            tool_stats_tests_heavy_collect,
                                             tool_stats_tests_remarkable_collect,
                                             tool_stats_tests_slots_state)
 
@@ -156,6 +157,7 @@ def tool_stats_clacoto_section_collect(run: StatsRun) -> None:
     tool_stats_tests_callers_collect(run.journal_all, run.data['clacoto'],
                                      run.items['clacoto'])
     tool_stats_tests_remarkable_collect(run.journal_all, run.items['clacoto'])
+    tool_stats_tests_heavy_collect(run.journal_all, run.items['clacoto'])
     run.slots_live = tool_stats_tests_slots_state()
     pending_coverage = tool_stats_tests_coverage_collect(
         run.known_roots, run.journal, run.data['clacoto'], now=run.now, root=run.root)
