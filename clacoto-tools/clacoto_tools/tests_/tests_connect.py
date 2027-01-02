@@ -191,7 +191,13 @@ def tests_connect_missing_markers() -> list:
 def tests_connect(root='.', check=False, apply=False, python=None, installer=None) -> int:
     """Connect the project at `root` to the test sandbox, or check the connection.
 
-    Search: connect test sandbox project, tests_connect plan apply check
+    The one command that runs project tests isolated from the home folder: a temporary
+    home per test, the real home read-only, and every run recorded for the statistics
+    in the dashboard.
+
+    Search: connect the test sandbox to a project, run project tests isolated from the
+    home folder, test statistics of my project in the dashboard, tests_connect plan
+    apply check
 
     Args:
         root: the project root (`.venv`, `app/` and the rootdir are looked up from here).
