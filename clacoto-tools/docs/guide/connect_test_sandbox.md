@@ -40,6 +40,10 @@ file the project already has (`requirements-dev.txt`, `requirements-test.txt`, o
 `dev`/`test` group of `pyproject.toml`). When there is no development-dependency home, the
 plan names the `requirements-dev.txt` it would create. Without `--apply` nothing is written.
 
+When the project's interpreter has neither package installed (or its install does not
+name a commit), pass the commit to pin with `--rev <40-hex commit>` — the plan stops and
+names `--rev` until one is given.
+
 ## 3. What changes in the project
 
 `--apply` makes exactly three changes, and nothing else:
@@ -49,13 +53,24 @@ plan names the `requirements-dev.txt` it would create. Without `--apply` nothing
   is importable. A server or a CI without the package runs the tests exactly as before. An
   existing `pytest_plugins` is extended, never doubled; a conftest that already has the block
   is left alone, and a project with no conftest gets one holding only the block.
-- **The development dependencies** get the package, pinned to the version in use
-  (`clacoto-tools==…`). Production dependencies are never touched, and nothing is committed
-  or pushed.
-- **The project's interpreter** gets the package installed into it.
+- **The development dependencies** get both packages, pinned to one commit of the one
+  repository that holds them (neither package is on PyPI, so no PyPI name is ever written):
 
-A project with uncommitted changes in a file the tool must edit is refused, with that file's
-name, before anything is written. A second `--apply` changes nothing.
+  ```text
+  clacoto @ git+https://github.com/vskuba/clacoto@<40-hex commit>
+  clacoto-tools[tools] @ git+https://github.com/vskuba/clacoto@<40-hex commit>#subdirectory=clacoto-tools
+  ```
+
+  The commit comes from the installed distribution's `direct_url.json` (or from `--rev`
+  when the install does not name one). Production dependencies are never touched, and
+  nothing is committed or pushed.
+- **The project's interpreter** gets both packages installed into it, by `pip` or by `uv`
+  when the interpreter has no `pip`.
+
+All refusals (dirty files, a Python older than 3.10, an unknown commit, no installer)
+come before the install, and the two files are written only after a successful install,
+so a failed install leaves no half-connected project. A second `--apply` changes
+nothing.
 
 ## 4. How to check
 
@@ -99,10 +114,10 @@ The markers that exist are `clacoto_real_env`, `clacoto_bench`, `clacoto_real_en
 ## 6. How to undo it
 
 Remove the marked block (between `# BEGIN clacoto test sandbox` and `# END clacoto test
-sandbox`) from the root conftest, and remove the `clacoto-tools==…` line from the
-development-dependency file. The command prints the same two lines at the end of every run.
-The install stays in the interpreter — uninstall it with `pip uninstall clacoto-tools` if
-you want it gone there too.
+sandbox`) from the root conftest, and remove both git lines from the development-dependency
+file — the `clacoto @ git+…` line and the `clacoto-tools[tools] @ git+…` line. The command
+prints the same lines at the end of every run. The install stays in the interpreter —
+uninstall it with `pip uninstall clacoto clacoto-tools` if you want it gone there too.
 
 ## 7. What it does not cover
 

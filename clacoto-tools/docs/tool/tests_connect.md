@@ -19,6 +19,7 @@ python -m clacoto_tools.tests_.tests_connect [ROOT]            # plan, nothing c
 python -m clacoto_tools.tests_.tests_connect --apply           # connect it
 python -m clacoto_tools.tests_.tests_connect --check           # prove it
 python -m clacoto_tools.tests_.tests_connect --python PATH     # use this interpreter
+python -m clacoto_tools.tests_.tests_connect --rev COMMIT      # pin both packages to this commit
 ```
 
 ## 3. How it works
@@ -26,10 +27,21 @@ python -m clacoto_tools.tests_.tests_connect --python PATH     # use this interp
 `tests_connect(root, check=False, apply=False)` finds the interpreter the project uses
 (`.venv`, `venv`, `app/.venv`, or `--python`), the conftest pytest takes as its rootdir,
 and the home of its development dependencies (`requirements-dev.txt`,
-`requirements-test.txt`, or a `dev`/`test` group of `pyproject.toml`). `--apply` adds
-the marked block, the dependency and the install; `--check` runs one throwaway test
-through the project interpreter and prints one line per fact. A dirty file is refused
-with its name; a second `--apply` changes nothing.
+`requirements-test.txt`, a `dev`/`test` group of `pyproject.toml`, or a PEP 735
+`[dependency-groups]` `dev`/`test`). `--apply` adds the marked block, the two git
+dependency lines and the install; `--check` runs one throwaway test through the project
+interpreter and prints one line per fact. A dirty file is refused with its name; a
+second `--apply` changes nothing.
+
+Neither package is on PyPI: the pin is a commit of the one repository that holds both,
+read from the installed distribution's `direct_url.json` (an editable install counts
+only when its HEAD is contained in `origin/master`), or from `--rev`. The two lines are
+`clacoto @ git+https://github.com/vskuba/clacoto@<commit>` and
+`clacoto-tools[tools] @ git+https://github.com/vskuba/clacoto@<commit>#subdirectory=clacoto-tools`.
+All refusals (dirty files, Python older than 3.10, unknown commit, no installer) come
+first, then the install by `pip` or `uv pip --python`, then the two files. `--check`
+reads a `tests.run` event from a core journal pointed at the scratch folder, so the
+recorded fact holds only when the project's own interpreter carries the core.
 
 ## 4. What breaks at the first connection
 
@@ -43,11 +55,10 @@ is the way in until they are registered.
 
 - `--check` inside a sandbox already keeps the marker and its read-only launch home as
   the stand-in real home, so it never nests bubblewrap on bubblewrap.
-- A project interpreter without `pip` reports the install as not done; the block and
-  the dependency still land, and `--check` names the missing install.
-- The version added is the one `importlib.metadata` reports for `clacoto-tools` in the
-  project interpreter; a checkout import without metadata falls back to
-  `clacoto_tools.__version__`.
+- A project interpreter without `pip` installs through `uv pip --python`; with neither
+  `pip` nor `uv` the apply is refused before anything is written.
+- An editable install pins only when its HEAD is contained in `origin/master` of that
+  checkout; a newer local HEAD waits for a push, or takes `--rev`.
 
 ## 6. See also
 
@@ -57,6 +68,6 @@ job for a person, including undo; the sandbox shape itself is on the
 [`tests_isolation` page](tests_isolation.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9f2cf19e
-tests_connect 9dd5cb44
+page          4d82af88
+tests_connect 11d8f9cb
 -->
