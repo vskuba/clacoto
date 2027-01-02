@@ -3,7 +3,7 @@ import pytest
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
 from clacoto.token_.token_filter import (TOKEN_FILTER_RATE, TOKEN_FILTER_UNKNOWN_MAX,
-                                        token_filter_check, token_filter_bearer)
+                                        token_filter_bearer, token_filter_check, token_filter_owner)
 from clacoto.token_.token_issue import token_issue_add, token_issue_drop
 from clacoto.token_.token_store import token_store_read
 
@@ -126,6 +126,19 @@ def test_unreadable_store_stays_closed_and_reports_once_per_trouble(tmp_path, ca
                        journal_path=str(journal))['status'] == 401
     assert len([line for line in capsys.readouterr().err.splitlines() if line]) == 1
     assert len(clacoto_journal_load(str(journal), kind='event.note')) == 2
+
+def test_a_client_that_cannot_read_the_store_reports_nothing(tmp_path, monkeypatch, capsys):
+    """Only the service speaks of its store: the local owner lookup answers '' and stays silent."""
+    store = tmp_path / 'tokens.json'
+    store.write_text('{not json', encoding='utf-8')
+    said = []
+    monkeypatch.setattr('clacoto.token_.token_filter.event_store_add',
+                        lambda *args, **kwargs: said.append(args))
+    assert token_filter_owner('any-token', path=str(store)) == ''
+    assert not said and capsys.readouterr().err == ''
+    assert token_filter_check('any-token', 'events', path=str(store))['status'] == 401
+    assert len(said) == 1
+
 
 def test_token_filter_bearer_parses_only_bearer_headers():
     """`Authorization: Bearer TOKEN` gives the token; other forms give ''."""

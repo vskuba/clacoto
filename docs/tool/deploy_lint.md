@@ -145,7 +145,7 @@ no automated check can hold the rule. Comparison is by exact identifier, never b
 | `service_runtime` | after | a running service process comes from the current runtime generation; a scheduled service has no long-running process to inspect | the process, its command line or the current generation |
 | `previous_generation_complete` | after | the current release list names a previous generation that exists with its interpreter and stamp, and its list stamp when present | the missing or incomplete generation |
 | `release_lists_not_orphaned` | before | no list in `planned`, `built` or `checked` lacks a living release process (the data directory lock is held by a live process, or this run is a continuing `--resume`/`--update` ship) | the list and its intermediate result |
-| `plugin_copies_match_list` | after | installed plugin copies equal the current release list in name, version and commit; the release-list fact `plugin_copy` says which rows need a copy, so git libraries and `subdirectory` members need none; versions compare as PEP 440 versions | the copy, the missing copy, the extra list row or the missing `plugin_copy` fact |
+| `plugin_copies_match_list` | after | installed plugin copies equal the current release list in name, version and commit; the release-list fact `plugin_copy` says which rows need a copy, so git libraries need none, and a plugin in a `subdirectory` of a shared repository is compared like any other; a `subdirectory` row without the fact is a library; versions compare as PEP 440 versions | the copy, the missing copy, the extra list row or the missing `plugin_copy` fact |
 | `no_bak_units` | after | no `*.bak*` file for a unit we declare or replace sits in the unit directory | the backup file |
 | `plugin_copies_within_keep` | after | not more old plugin copies than the documented keep (installed plus two); report only, never delete | the plugin and the count |
 | `registry_rows_have_folder` | before | every registry row's install folder exists | the row and the missing folder |
@@ -288,7 +288,7 @@ call `deploy_lint --machine`.
 * `tool/deploy_integrate.md` — bump and tag steps
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c549230e
+page          01b1bea5
 deploy_lint   05a17241
 release_rule_api 6f179661  unverified
 release_rule_api_levels e482ff81  unverified
@@ -312,7 +312,7 @@ release_rule_masked_units 7de79d0a  unverified
 release_rule_package_declarations b9bca5df  unverified
 release_rule_packages fa323ffc  unverified
 release_rule_pins 8017701d  unverified
-release_rule_plugin_copies e4a6b61c  unverified
+release_rule_plugin_copies 99104561  unverified
 release_rule_plugin_keep 74ba6bf8  unverified
 release_rule_previous_generation d17b3809  unverified
 release_rule_registry_rows e2cabb3b  unverified

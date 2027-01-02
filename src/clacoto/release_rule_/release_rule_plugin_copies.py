@@ -8,7 +8,12 @@ from clacoto.deploy_.deploy_ship_release import DEPLOY_SHIP_RELEASE_DIR, _ship_c
 from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_versions_equal
 
 def release_rule_plugin_copies(context):
-    """Search: plugin_copies_match_list rule, deploy lint plugin_copies_match_list."""
+    """Installed plugin copies equal the current release list.
+
+    Search: plugin_copies_match_list rule, deploy lint plugin_copies_match_list.
+
+    The fact `plugin_copy` of a list row decides; a `subdirectory` row without the fact is a library.
+    """
     data = context['data']
     payload = _ship_current_release(data)
     if not payload:
@@ -35,17 +40,15 @@ def release_rule_plugin_copies(context):
     for one in listed_rows:
         fact = one.get('plugin_copy')
         name = deploy_meta_normalize_name(one['name'])
-        if fact is True and not one.get('subdirectory'):
+        if fact is True:
             expected[name] = one
         elif fact is None and not one.get('subdirectory'):
             unbounded.append(one)
-        elif fact is False or one.get('subdirectory'):
-            continue
     found = []
     for name, row in sorted(by_name.items()):
         listed = listed_by_name.get(name)
         fact = listed.get('plugin_copy') if isinstance(listed, dict) else None
-        if listed is None or fact is False or listed.get('subdirectory'):
+        if listed is None or fact is False or (fact is None and listed.get('subdirectory')):
             found.append(_lint_finding(
                 str(context['claude_home']),
                 f'installed plugin copy {row.get("name")!r} is not a plugin copy in the '

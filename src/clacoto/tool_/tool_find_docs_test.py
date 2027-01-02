@@ -79,6 +79,16 @@ def test_docs_journal_has_its_own_kind(tmp_path, monkeypatch, capsys):
     assert tool_find_docs_page_line('docs_lint').endswith('docs/tool/docs_lint.md')
 
 
+def test_docs_cache_follows_a_home_moved_after_the_import(tmp_path, monkeypatch):
+    """The cache is written under the home of the call, not under the one of the import."""
+    monkeypatch.delenv('TOOL_CATALOG_CACHE', raising=False)
+    monkeypatch.delenv('TOOL_FIND_CACHE_DIR', raising=False)
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    project, core, tools = _fixture(tmp_path)
+    assert tool_find_docs('rolling back deploy', roots=_roots(project, core, tools))
+    assert (tmp_path / 'home' / '.cache' / 'clacoto' / 'tool_find_docs.pickle').is_file()
+
+
 def test_docs_cache_refreshes_when_a_page_changes(tmp_path, monkeypatch):
     """A changed page is reread on the next search; the disk cache is not stale."""
     monkeypatch.setenv('TOOL_FIND_CACHE_DIR', str(tmp_path / 'cache'))

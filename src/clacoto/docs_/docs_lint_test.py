@@ -552,6 +552,20 @@ def test_sync_accepts_several_pages_one_line_each_and_worst_exit(tmp_path, capsy
     assert 'skipped' in out and 'missing.md' in out
 
 
+def test_sync_of_several_pages_names_the_refused_one(tmp_path, capsys, monkeypatch):
+    """A page the sync refuses without naming it is still reported by its path, the rest are synced."""
+    first, second = tmp_path / 'first.md', tmp_path / 'second.md'
+    first.write_text('# First\n', encoding='utf-8')
+    second.write_text('# Second\n', encoding='utf-8')
+    answers = {first: {'ok': False, 'error': 'tool side changed'},
+               second: {'ok': True, 'rel': 'docs/second.md', 'unverified': 0, 'written': True}}
+    monkeypatch.setattr('clacoto.docs_.docs_lint.docs_tie_sync', lambda page, **_: answers[page])
+    assert _docs_lint_main(['--sync', str(first), str(second)]) == 1
+    out = capsys.readouterr().out
+    assert f'skipped {first}: tool side changed' in out
+    assert 'synced docs/second.md' in out
+
+
 def test_sync_folder_writes_every_tool_page_and_marks_new_pairs(tmp_path):
     """--sync on a root writes blocks to tool pages with tools and prints one line per page."""
     root = tmp_path / 'repo'

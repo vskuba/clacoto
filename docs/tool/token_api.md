@@ -56,6 +56,8 @@ use this API. An unreadable token store still refuses every request with 401, bu
 stderr line and one `bad` event per start of the trouble (written straight through
 `event_store_add`, since no token works then); it reports again only after the store is
 readable and later breaks again.
+Only the service reports its store: a client that looks up its own token name and cannot read
+the store gets no name and writes no alert.
 
 ```bash
 TOKEN=$(cct token_.token add demo --can events,jobs)   # printed once, keep it private
@@ -190,7 +192,7 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          51077017
+page          899ab8b3
 api_handlers  617652cb  unverified
 api_outbox    ff778642  unverified
 api_routes    76d67083  unverified
@@ -206,7 +208,7 @@ job_store     cb630e98  unverified
 job_validate  934e2b36  unverified
 service       1b219212  unverified
 token         9801810d  unverified
-token_filter  79e71863  unverified
+token_filter  49be58a4  unverified
 token_issue   9cd6a9ea  unverified
 token_right   96715c9a  unverified
 token_stats   0aabb37a  unverified

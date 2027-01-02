@@ -22,7 +22,7 @@ TOOL_FIND_DOCS_OLD = 'old'
 TOOL_FIND_DOCS_CORE = 'clacoto'
 TOOL_FIND_DOCS_TOOLS = 'clacoto-tools'
 TOOL_FIND_DOCS_CACHE_VERSION = 1
-TOOL_FIND_DOCS_CACHE_FILE = Path.home() / '.cache' / 'clacoto' / 'tool_find_docs.pickle'
+TOOL_FIND_DOCS_CACHE_REL = '.cache/clacoto/tool_find_docs.pickle'
 
 
 def tool_find_docs_roots(project_base=None, core_root=None, tools_root=None, extensions=None) -> list[dict]:
@@ -317,14 +317,17 @@ def _tool_find_docs_extension_root(tool_root, name) -> Path | None:
 
 
 def _tool_find_docs_cache_path() -> Path | None:
-    """The cache file: the find cache directory overrides it, the catalog off switch disables it."""
+    """The cache file: the find cache directory overrides it, the catalog off switch disables it.
+
+    The home is read at the call: a test run that moves the home after the import stays in its own.
+    """
     if str(os.environ.get('TOOL_CATALOG_CACHE') or '').strip() in ('', '0') \
             and 'TOOL_CATALOG_CACHE' in os.environ:
         return None
     directory = str(os.environ.get('TOOL_FIND_CACHE_DIR') or '').strip()
     if directory:
         return Path(directory) / 'tool_find_docs.pickle'
-    return TOOL_FIND_DOCS_CACHE_FILE
+    return Path.home() / TOOL_FIND_DOCS_CACHE_REL
 
 
 def _tool_find_docs_cache_load() -> dict:

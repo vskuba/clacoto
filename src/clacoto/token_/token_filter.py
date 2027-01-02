@@ -81,19 +81,20 @@ def token_filter_check(token, right, path='', now=None, client='', journal_path=
         return _token_filter_refusal(401, _TOKEN_FILTER_ANSWER_401)
 
 
-def token_filter_owner(token, path='', journal_path='') -> str:
+def token_filter_owner(token, path='') -> str:
     """The owner name of a plaintext token ('' when missing or unknown); never raises.
 
     Search: token owner name, who owns a token, resolve token name locally.
 
     The API fills `source` from the checked token; a client that must queue an event while the
-    service is down resolves the same owner here without sending the token anywhere.
+    service is down resolves the same owner here without sending the token anywhere. A client
+    that cannot read the store says nothing about the service: only the service reports that.
     """
     value = str(token or '')
     if not value:
         return ''
     try:
-        records = _token_filter_records(path, journal_path)
+        records = token_store_read(path if path else None)
         digest = hashlib.sha256(value.encode('utf-8')).hexdigest()
         return _token_filter_owner(records, digest)
     except Exception:                    # noqa: BLE001 — an unreadable store is no owner

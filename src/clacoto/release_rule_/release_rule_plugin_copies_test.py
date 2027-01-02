@@ -40,6 +40,24 @@ def test_plugin_copies_match_list_stops_a_plugin_copy_true_row_without_copy(tmp_
     _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
                             claude_home=str(fix['claude'])), 'plugin_copies_match_list')
 
+@pytest.mark.parametrize('installed, status', [(FULL, 'ok'), (OTHER, 'stop'), (None, 'stop')])
+def test_plugin_copies_match_list_reads_a_plugin_of_a_subdirectory(tmp_path, installed, status):
+    """A plugin that lives in a folder of a shared repository is compared like any other."""
+    fix = _make_machine(tmp_path)
+    payload = _add_listed_library(fix, fact=True)
+    payload['packages'][-1]['subdirectory'] = 'ui-kit'
+    _rewrite_release(fix, payload)
+    if installed:
+        copy = fix['claude'] / 'plugins' / 'cache' / 'ui-kit' / installed
+        _write(copy / 'pyproject.toml', '[project]\nname = "ui-kit"\nversion = "1.0.0"\n')
+        registry = fix['claude'] / 'plugins' / 'installed_plugins.json'
+        data = json.loads(registry.read_text(encoding='utf-8'))
+        data['plugins']['ui-kit@shared'] = [{
+            'installPath': str(copy), 'gitCommitSha': installed, 'version': '1.0.0'}]
+        registry.write_text(json.dumps(data), encoding='utf-8')
+    res = deploy_lint(machine=True, data_dir=str(fix['data']), claude_home=str(fix['claude']))
+    assert _rule(res, 'plugin_copies_match_list')['status'] == status, res
+
 @pytest.mark.parametrize('case', [
     'version', 'commit', 'extra_copy', 'missing_copy', 'extra_listed', 'bad_registry',
 ])

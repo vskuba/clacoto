@@ -341,7 +341,7 @@ def docs_lint_sync(page, unchanged: str = '', verified: bool = False) -> dict:
             if 'pages' in result:
                 rows.extend(result['pages'])
             else:
-                rows.append(result)
+                rows.append({'rel': str(one), **result})
         written = sum(1 for one in rows if one.get('ok') and one.get('written'))
         unverified = sum(int(one.get('unverified') or 0) for one in rows if one.get('ok'))
         skipped = sum(1 for one in rows if not one.get('ok'))
