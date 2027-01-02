@@ -30,7 +30,8 @@ JOB_RUN_STATUSES = ('ok', 'nothing', 'failed')
 JOB_SUMMARY_CHARS = 300
 _JOB_STORE_FIELDS = frozenset(('name', 'owner', 'title', 'command', 'schedule', 'timeout',
                                'created', 'updated', 'next_due', 'runs', 'failing',
-                               'last_failure', 'last_start', 'last_status', 'running', 'declared'))
+                               'last_failure', 'last_start', 'last_status', 'running', 'declared',
+                               'time_setting'))
 _JOB_RUN_FIELDS = frozenset(('start', 'seconds', 'status', 'summary'))
 
 
@@ -278,6 +279,14 @@ def _job_store_record(owner: str, name: str, entry) -> dict | None:
         return None
     if 'declared' in entry and not isinstance(entry.get('declared'), bool):
         return None
+    if 'time_setting' in entry:
+        from clacoto.job_.job_validate import job_validate_time_setting
+        try:
+            entry_time_setting = job_validate_time_setting(entry.get('time_setting'))
+        except ValueError:
+            return None
+    else:
+        entry_time_setting = ''
     if not isinstance(entry.get('last_failure'), str):
         return None
     status = entry.get('last_status')
@@ -297,6 +306,7 @@ def _job_store_record(owner: str, name: str, entry) -> dict | None:
     clean['command'] = list(command)
     clean['running'] = bool(entry.get('running'))
     clean['declared'] = bool(entry.get('declared'))
+    clean['time_setting'] = entry_time_setting
     return clean
 
 

@@ -38,7 +38,8 @@ DEPLOY_ADDON_JOBS_DISCOVER = (
     'for owner, records in (got.get("owners") or {}).items():\n'
     '    owners[str(owner)] = [\n'
     '        {"name": one.name, "title": one.title, "command": one.command,\n'
-    '         "args": list(one.args), "schedule": one.schedule, "timeout": one.timeout}\n'
+    '         "args": list(one.args), "schedule": one.schedule, "timeout": one.timeout,\n'
+    '         "time_setting": one.time_setting}\n'
     '        for one in records]\n'
     'print(json.dumps({"owners": owners, "errors": got.get("errors") or []}, '
     'ensure_ascii=False))\n'
@@ -237,7 +238,8 @@ def deploy_addon_jobs_apply(owners, data_dir='', timeout=30.0, log=None, state_h
                     command = _deploy_addon_jobs_command(data_dir, row)
                     body = {'name': name, 'title': row.get('title'),
                             'command': command, 'schedule': row.get('schedule', ''),
-                            'timeout': row.get('timeout'), 'declared': True}
+                            'timeout': row.get('timeout'), 'declared': True,
+                            'time_setting': row.get('time_setting', '')}
                     status, got, error = _deploy_addon_jobs_request(
                         port, 'POST', '/api/jobs', token, body, timeout=timeout)
                     if not (200 <= status < 300) or got.get('ok') is not True:

@@ -18,8 +18,9 @@ import time
 
 from clacoto.job_.job_runner import (job_runner_apply_result, job_runner_apply_script_events,
                                      job_runner_execute)
-from clacoto.job_.job_schedule import job_schedule_after_due, job_schedule_next
+from clacoto.job_.job_schedule import job_schedule_after_due, job_schedule_next, job_schedule_parse
 from clacoto.job_.job_store import job_store_records, job_store_update
+from clacoto.job_.job_validate import job_time_setting_value_is_hhmm
 
 JOB_SCHEDULER_RUNS_MAX = 2
 
@@ -35,7 +36,8 @@ class JobScheduler:
     """
 
     def __init__(self, now=None, poll_s=0.5, store_path='', journal_path='',
-                 execute=None, apply_result=None, script_events=None, owner_may=None):
+                 execute=None, apply_result=None, script_events=None, owner_may=None,
+                 setting_get=None):
         self._now = time.time if now is None else now
         self.poll_s = float(poll_s)
         self._store_path = store_path or None
@@ -44,6 +46,7 @@ class JobScheduler:
         self._apply_result = job_runner_apply_result if apply_result is None else apply_result
         self._script_events = job_runner_apply_script_events if script_events is None else script_events
         self._owner_may = owner_may
+        self._setting_get = setting_get if setting_get is not None else _job_scheduler_setting_get
         self._lock = threading.RLock()
         self._running = {}
         self._stop = threading.Event()
@@ -94,6 +97,8 @@ class JobScheduler:
                 schedule = job.get('schedule') or ''
                 if not schedule:
                     continue
+                job = self._sync_time_setting(owner, name, job, now)
+                schedule = job.get('schedule') or ''
                 due = job.get('next_due')
                 if due is None:
                     self._set_next_due(owner, name, now)
@@ -235,13 +240,75 @@ class JobScheduler:
                 return False, False
             if job.get('next_due') is not None:
                 return False, False
-            job['next_due'] = job_schedule_next(job.get('schedule'), now)
+            job['next_due'] = job_schedule_next(self._effective_schedule(job), now)
             return True, True
 
         try:
             job_store_update(change, self._store_path)
         except (ValueError, OSError):
             pass
+
+    def _effective_schedule(self, job: dict) -> str:
+        """The schedule the scheduler uses: a valid HH:MM setting value overrides a daily schedule.
+
+        Search: effective job schedule, time setting overrides daily schedule, invalid setting keeps schedule.
+        """
+        schedule = job.get('schedule') or ''
+        key = job.get('time_setting') or ''
+        if not key:
+            return schedule
+        try:
+            parsed = job_schedule_parse(schedule)
+        except ValueError:
+            return schedule
+        if not parsed or parsed.get('kind') != 'daily':
+            return schedule
+        try:
+            value = self._setting_get(key)
+        except Exception:                                     # noqa: BLE001 — a bad setting keeps its schedule
+            return schedule
+        if not job_time_setting_value_is_hhmm(value):
+            return schedule
+        hour, minute = value.strip().split(':')
+        return f'daily {int(hour):02d}:{int(minute):02d}'
+
+    def _sync_time_setting(self, owner: str, name: str, job: dict, now: float) -> dict:
+        """Move a future next_due when the time setting changed; a day that already ran keeps its run.
+
+        Search: sync job time setting, move next due when setting changed, daily time setting poll.
+
+        Only a future next_due moves (a due one is made up once as today); a moved time takes
+        the next occurrence strictly after now, so a day that already ran never runs again.
+        """
+        if not job.get('time_setting') or job.get('next_due') is None:
+            return job
+        effective = self._effective_schedule(job)
+        if effective == (job.get('schedule') or ''):
+            return job
+        from datetime import datetime
+
+        stored = float(job.get('next_due'))
+        if stored <= now:
+            return job
+        hour, minute = effective.split()[1].split(':')
+        if datetime.fromtimestamp(stored).strftime('%H:%M') == f'{hour}:{minute}':
+            return job
+        moved = {'next_due': job_schedule_next(effective, now)}
+
+        def change(records):
+            current = records.get(owner, {}).get(name)
+            if not isinstance(current, dict) or current.get('next_due') is None \
+                    or float(current['next_due']) <= now \
+                    or float(current['next_due']) == moved['next_due']:
+                return False, False
+            current['next_due'] = moved['next_due']
+            return True, True
+
+        try:
+            job_store_update(change, self._store_path)
+        except (ValueError, OSError):
+            return job
+        return {**job, 'next_due': moved['next_due']}
 
     def _advance_due(self, owner: str, name: str, now: float) -> bool:
         ok = {'written': False}
@@ -254,7 +321,8 @@ class JobScheduler:
             due = job.get('next_due')
             if not schedule or due is None or float(due) > now:
                 return False, False
-            job['next_due'] = job_schedule_after_due(schedule, float(due), now)
+            job['next_due'] = job_schedule_after_due(self._effective_schedule(job),
+                                                     float(due), now)
             ok['written'] = True
             return True, True
 
@@ -275,3 +343,9 @@ class JobScheduler:
                 if callable(self._trouble):
                     self._trouble(None)
             self._stop.wait(self.poll_s)
+
+
+def _job_scheduler_setting_get(key: str):
+    """Read one setting through the core settings store; a missing key raises as it does there."""
+    from clacoto_tools.config_.config_setting import config_setting_get
+    return config_setting_get(key)

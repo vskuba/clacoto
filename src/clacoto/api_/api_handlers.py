@@ -84,7 +84,8 @@ def api_handlers_jobs_create(request) -> tuple:
             record.update({'title': fields['title'], 'command': fields['command'],
                            'schedule': fields['schedule'], 'timeout': fields['timeout'],
                            'owner': owner, 'name': name, 'updated': now,
-                           'next_due': next_due, 'declared': fields['declared']})
+                           'next_due': next_due, 'declared': fields['declared'],
+                           'time_setting': fields.get('time_setting', '')})
             created = False
         else:
             record = {'name': name, 'owner': owner, 'title': fields['title'],
@@ -92,7 +93,8 @@ def api_handlers_jobs_create(request) -> tuple:
                       'timeout': fields['timeout'], 'created': now, 'updated': now,
                       'next_due': next_due, 'runs': [], 'failing': False,
                       'last_failure': '', 'last_start': None, 'last_status': '',
-                      'running': False, 'declared': fields['declared']}
+                      'running': False, 'declared': fields['declared'],
+                      'time_setting': fields.get('time_setting', '')}
             created = True
         jobs[name] = record
         answer.update({'status': 201 if created else 200,
@@ -250,4 +252,5 @@ def _job_public(record: dict) -> dict:
             'failing': bool(record.get('failing')),
             'running': bool(record.get('running')),
             'declared': bool(record.get('declared')),
+            'time_setting': record.get('time_setting', ''),
             'runs': [dict(one) for one in (record.get('runs') or [])]}

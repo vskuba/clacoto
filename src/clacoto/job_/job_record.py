@@ -20,7 +20,8 @@ from dataclasses import dataclass
 
 from clacoto.job_.job_validate import (job_validate_args, job_validate_command_name,
                                        job_validate_name, job_validate_schedule,
-                                       job_validate_timeout, job_validate_title)
+                                       job_validate_time_setting, job_validate_timeout,
+                                       job_validate_title)
 
 JOB_RECORD_EXTENSION_GROUP = 'clacoto.jobs'
 _JOB_RECORD_SUFFIX = '.job_.job'
@@ -34,6 +35,7 @@ class JobRecord:
 
     `command` names a console script of the runtime environment (never a path); `args` are its
     fixed arguments; `schedule` is empty for a job run only on request; `timeout` is seconds.
+    `time_setting` names a setting whose HH:MM value moves a daily schedule on each poll.
     """
     name: str
     title: str
@@ -41,6 +43,7 @@ class JobRecord:
     args: tuple = ()
     schedule: str = ''
     timeout: int = 60
+    time_setting: str = ''
 
     def __post_init__(self):
         object.__setattr__(self, 'name', job_validate_name(self.name))
@@ -49,6 +52,7 @@ class JobRecord:
         object.__setattr__(self, 'args', job_validate_args(self.args))
         object.__setattr__(self, 'schedule', job_validate_schedule(self.schedule))
         object.__setattr__(self, 'timeout', job_validate_timeout(self.timeout))
+        object.__setattr__(self, 'time_setting', job_validate_time_setting(self.time_setting))
 
 
 def job_record_discover(*, with_owners: bool = False) -> dict:

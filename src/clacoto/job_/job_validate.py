@@ -24,7 +24,8 @@ JOB_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
 JOB_TITLE_CHARS = 200
 JOB_COMMAND_MAX_ARGS = 64
 JOB_COMMAND_ARG_CHARS = 4096
-JOB_FIELDS = frozenset(('name', 'title', 'command', 'schedule', 'timeout', 'declared'))
+JOB_FIELDS = frozenset(('name', 'title', 'command', 'schedule', 'timeout', 'declared',
+                        'time_setting'))
 JOB_COMMAND_SCRIPT_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$')
 JOB_COMMAND_INTERPRETERS = frozenset(('python', 'python3', 'sh', 'bash', 'env'))
 
@@ -141,6 +142,42 @@ def job_validate_schedule(value) -> str:
     return parsed['text'] if parsed else ''
 
 
+JOB_TIME_SETTING_RE = re.compile(r'^(\d{1,2}):(\d{1,2})$')
+
+
+def job_validate_time_setting(value) -> str:
+    """Return the optional setting key holding a daily time ('' when unset) or raise naming it.
+
+    Search: validate job time setting, daily time setting HH:MM, job time_setting field.
+
+    The value is the setting key, not the time itself; an empty value means no setting
+    moves the daily time. The setting's own value is checked as HH:MM by the scheduler.
+    """
+    if value is None:
+        return ''
+    if not isinstance(value, str):
+        raise _JobFieldError('time_setting must be text')
+    clean = value.strip()
+    if not clean:
+        return ''
+    if not re.match(r'^[A-Za-z][A-Za-z0-9_.-]*$', clean):
+        raise _JobFieldError('time_setting must be a setting key name')
+    return clean
+
+
+def job_time_setting_value_is_hhmm(value) -> bool:
+    """Whether a setting value is a valid `HH:MM` daily time between 00:00 and 23:59.
+
+    Search: setting value is HH:MM, valid daily time setting value.
+    """
+    if not isinstance(value, str):
+        return False
+    match = JOB_TIME_SETTING_RE.match(value.strip())
+    if not match:
+        return False
+    return 0 <= int(match.group(1)) <= 23 and 0 <= int(match.group(2)) <= 59
+
+
 def job_validate_declared(value) -> bool:
     """Return the optional boolean `declared` marker or raise naming `declared`.
 
@@ -187,9 +224,10 @@ def job_validate_definition(data, owner: str, existing: dict | None = None,
     timeout = job_validate_timeout(data.get('timeout', base.get('timeout')))
     schedule = job_validate_schedule(data.get('schedule', base.get('schedule', '')))
     declared = job_validate_declared(data.get('declared', base.get('declared', False)))
+    time_setting = job_validate_time_setting(data.get('time_setting', base.get('time_setting', '')))
     return {'name': name, 'owner': owner, 'title': title, 'command': command,
             'schedule': schedule, 'timeout': timeout, 'declared': declared,
-            'now': float(now)}
+            'time_setting': time_setting, 'now': float(now)}
 
 
 class _JobFieldError(ValueError):
