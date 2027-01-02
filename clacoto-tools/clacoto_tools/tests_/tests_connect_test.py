@@ -361,6 +361,33 @@ def test_one_line_array_with_extras_bracket_keeps_everything(tmp_path):
     assert any(spec.startswith('clacoto-tools[tools] @ git+') for spec in dev)
 
 
+def test_an_empty_array_and_a_trailing_comma_take_both_lines():
+    """Two lines need a comma between them whatever stands before the closing bracket."""
+    import tomllib
+
+    specs = ['clacoto @ git+https://example.test/a@1', 'clacoto-tools[tools] @ git+https://example.test/a@1']
+    for before, kept in (('[]', []), ('["pytest"]', ['pytest']), ('["pytest",]', ['pytest'])):
+        text = '[dependency-groups]\ndev = ' + before + '\n'
+        after = connect._tests_connect_pyproject_add(text, 'dependency-groups', 'dev', specs)
+        assert after is not None, before
+        assert tomllib.loads(after)['dependency-groups']['dev'] == kept + specs
+
+
+def test_a_file_that_cannot_be_edited_fails_aloud(tmp_path, capsys, monkeypatch):
+    """The command never prints `added` for a file it left alone: it fails and names the lines."""
+    path = tmp_path / 'pyproject.toml'
+    path.write_text('[dependency-groups]\ndev = []\n')
+    plan = {'rev': 'a' * 40, 'rev_error': '', 'python_version': (3, 14), 'importable': False,
+            'conftest': tmp_path / 'conftest.py', 'interpreter': 'python', 'installer_kind': 'pip',
+            'specs': ['clacoto @ git+x', 'clacoto-tools[tools] @ git+x'], 'rootdir': tmp_path,
+            'deps': ('pyproject', path, 'dependency-groups', 'dev')}
+    monkeypatch.setattr(connect, '_tests_connect_pyproject_add', lambda *args: None)
+    assert connect._tests_connect_apply(plan, lambda interpreter, specs: 0) == 1
+    out = capsys.readouterr().out
+    assert 'by hand' in out and 'added clacoto' not in out
+    assert path.read_text() == '[dependency-groups]\ndev = []\n'
+
+
 def test_interpreter_without_pip_uses_uv(tmp_path, monkeypatch):
     """No -m pip in the interpreter: the default installer falls back to uv pip --python."""
     uv_calls = []
@@ -417,12 +444,9 @@ def test_check_red_when_core_absent(tmp_path, capsys):
     """A venv with only clacoto-tools: the three sandbox facts hold, recorded is red."""
     root = _project(tmp_path)
     venv = tmp_path / 'venv'
-    subprocess.run([sys.executable, '-m', 'venv', str(venv)],
+    subprocess.run([sys.executable, '-m', 'venv', '--without-pip', str(venv)],
                    check=True, capture_output=True)
     venv_python = venv / 'bin' / 'python'
-    subprocess.run([str(venv_python), '-m', 'pip', 'install', '--quiet', '--no-deps',
-                    str(Path(__file__).resolve().parents[2])],
-                   check=True, capture_output=True)
     # pytest itself, copied from the launch interpreter — no network, no core.
     import shutil as _shutil  # noqa: PLC0415
     import sysconfig  # noqa: PLC0415
@@ -438,6 +462,8 @@ def test_check_red_when_core_absent(tmp_path, capsys):
                 _shutil.copytree(candidate, target)
             else:
                 _shutil.copy2(candidate, target)
+    # The tools stand on the path of the venv as they lie here: a build would ask the network.
+    (dst_site / 'tools.pth').write_text(str(Path(__file__).resolve().parents[2]) + '\n')
     assert connect.tests_connect(root, apply=True, python=str(venv_python),
                                  installer=lambda interpreter, specs: 0,
                                  rev='4' * 40) == 0

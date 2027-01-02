@@ -439,6 +439,8 @@ def test_plain_pytest_run_refuses_a_real_home_write(tmp_path):
     """
     if not sandbox.tests_sandbox_available():
         pytest.skip('bubblewrap is not available here — the sandbox shape cannot be proven')
+    if os.environ.get(sandbox.TESTS_SANDBOX_MARKER_ENV) != sandbox.TESTS_SANDBOX_MARKER_BWRAP:
+        pytest.skip('this run has no sandbox: the proof would write into the real home')
     # A fake home stands in for the run's scratch state — the run's own writes land here.
     scratch = tmp_path / 'fake-home'
     (scratch / '.claude').mkdir(parents=True)

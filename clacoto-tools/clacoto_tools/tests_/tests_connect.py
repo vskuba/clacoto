@@ -662,7 +662,7 @@ def _tests_connect_print_plan(plan: dict, apply: bool, check: bool) -> None:
     if deps[0] == 'requirements':
         deps_text = f"{deps[1]} (exists)"
     elif deps[0] == 'pyproject':
-        deps_text = f"{deps[1]} group {deps[2]!r} (exists)"
+        deps_text = f"{deps[1]} group {deps[3]!r} (exists)"
     else:
         deps_text = f"{deps[1]} (would create)"
     print(f"tests-connect: {plan['root']}")
@@ -756,7 +756,12 @@ def _tests_connect_apply(plan: dict, installer) -> int:
         _tests_connect_write_conftest(plan['conftest'])
         print(f"  added the marked block to {plan['conftest']}")
     if not _tests_connect_deps_has(plan):
-        _tests_connect_write_deps(plan)
+        if not _tests_connect_write_deps(plan):
+            print(f"  failed: {plan['deps'][1]} could not be edited safely and was left as it was — "
+                  'add these lines to its development dependencies by hand:')
+            for spec in plan['specs']:
+                print(f'    {spec}')
+            return 1
         for spec in plan['specs']:
             print(f"  added {spec} to {plan['deps'][1]}")
     return 0
@@ -834,8 +839,8 @@ def _tests_connect_pyproject_group_has(text: str, kind: str, group: str) -> bool
         return False
 
 
-def _tests_connect_write_deps(plan: dict) -> None:
-    """Add both git lines to the development-dependency home found by the plan."""
+def _tests_connect_write_deps(plan: dict) -> bool:
+    """Add both git lines to the development-dependency home; False when it was left as it was."""
     deps = plan['deps']
     if deps[0] == 'requirements':
         text = _tests_connect_read(deps[1])
@@ -845,10 +850,12 @@ def _tests_connect_write_deps(plan: dict) -> None:
     elif deps[0] == 'pyproject':
         text = _tests_connect_read(deps[1])
         updated = _tests_connect_pyproject_add(text, deps[2], deps[3], plan['specs'])
-        if updated is not None and updated != text:
-            deps[1].write_text(updated, encoding='utf-8')
+        if updated is None:
+            return False
+        deps[1].write_text(updated, encoding='utf-8')
     else:  # 'create': the file the plan named
         deps[1].write_text('\n'.join(plan['specs']) + '\n', encoding='utf-8')
+    return True
 
 
 def _tests_connect_pyproject_add(text: str, kind: str, group: str, specs: list):
@@ -872,10 +879,11 @@ def _tests_connect_pyproject_add(text: str, kind: str, group: str, specs: list):
         closing = _tests_connect_array_close(line)
         if closing is not None:  # one-line array: group = ["pytest", ...]
             head = line[:closing].rstrip()
-            if head.endswith('[') or head.endswith(','):
-                head += ''.join(f' "{spec}"' for spec in specs)
+            added = ', '.join(f'"{spec}"' for spec in specs)
+            if head.endswith('['):
+                head += added
             else:
-                head += ''.join(f', "{spec}"' for spec in specs)
+                head += (' ' if head.endswith(',') else ', ') + added
             lines[index] = head + line[closing:]
         else:  # multi-line array: the entries go right after the opening bracket line
             for offset, spec in enumerate(specs, start=1):
@@ -993,6 +1001,8 @@ def _tests_connect_check_env(scratch: Path, real_home: Path, journal: Path,
     the recorded fact is written by the project interpreter's core, not by this check.
     """
     env = dict(os.environ)
+    # The packages must come from the project's interpreter, not from the caller's path.
+    env.pop('PYTHONPATH', None)
     if not already:
         env['HOME'] = str(real_home)
         env.pop(TESTS_CONNECT_SANDBOX_ENV, None)

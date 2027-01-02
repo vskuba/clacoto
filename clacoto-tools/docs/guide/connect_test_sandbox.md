@@ -141,3 +141,7 @@ The sandbox shape itself — bubblewrap, the fail-closed stop, the run budget �
   `CLACOTO_TESTS_SANDBOX_OFF` is set — install bubblewrap, or drop the opt-out for the run.
 - A test that was green goes red after the connection: it relied on the machine it ran on —
   see the table in § 5, and give it the marker or guard that allows its case.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          7a057463
+-->
