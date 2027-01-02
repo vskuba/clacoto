@@ -299,7 +299,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b6e8fc31
+page          1a928892
 tool_stats_lekalo14 a9f0dffb
 tool_stats_lint 431240d5
 tool_stats_memory d94ccfc6

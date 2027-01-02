@@ -107,3 +107,7 @@ The command adds one marked, import-guarded block to the root conftest and the p
 the development dependencies only. The full job — what changes, what may break at the first
 connection, how to undo it — is on the
 [`connect_test_sandbox`](../../clacoto-tools/docs/guide/connect_test_sandbox.md) guide.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          c3ce29c1
+-->
