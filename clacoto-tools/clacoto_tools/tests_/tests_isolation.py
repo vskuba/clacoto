@@ -1598,7 +1598,11 @@ def _clacoto_tests_heavy_guard(request):
     The thread is a daemon, one per worker, started before the test and stopped after it;
     a test shorter than one tick records 0.0 — the honest "no sample landed", not a spike.
     The result lands in `_TESTS_PEAKS` for the session finish, failure-soft throughout.
+    `CLACOTO_TESTS_HEAVY_OFF=1` stands the sampler down (for measuring its cost).
     """
+    if os.environ.get('CLACOTO_TESTS_HEAVY_OFF'):
+        yield
+        return
     stop = threading.Event()
     holder: list = []
     thread = threading.Thread(target=lambda: holder.append(

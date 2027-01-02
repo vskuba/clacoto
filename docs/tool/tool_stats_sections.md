@@ -191,6 +191,8 @@ trigger; a partial run never lowers the full-suite memory trend.
 seconds, the highest memory of one run, and the counts of tests and pytest workers of that largest run, reading every event, cards too, while the other numbers of the section leave them out.
 `tool_stats_tests_remarkable_collect` lists runs one by one: the latest that did not pass and the largest ones, each with its counts, memory, workers and the names of its failed tests. A run that did not pass also carries `fixed_t`: the time of the first later green run of the whole suite of the same project, or `None`. A run recorded under a monorepo root stands under the one plugin its failing ids or its cwd name, so that plugin's green runs fix it.
 
+`tool_stats_tests_heavy_collect` keeps one observation per heavy test per run in `items['heavy']` — the `heavy` and `heavy_below` entries of new runs, and, for runs written before `heavy` existed, the `slowest` entries over the slow limit with no memory figure — plus `items['heavy_limits']`, the `tests.slow_seconds` and `tests.memory_mib` settings the page judges the medians of the last five runs against.
+
 The section reports values and their change against the previous interval; no target threshold is
 attached to suite duration, memory, coverage, slowing or slot wait; the flags report only the failed
 full suites, the slowdown and coverage. Coverage is counted from the repo's own `.py` tree and rides
@@ -305,6 +307,6 @@ tool_stats_lint 431240d5
 tool_stats_memory d94ccfc6
 tool_stats_recipes 2c7216aa
 tool_stats_retro c13640f7
-tool_stats_tests 155c9fec
+tool_stats_tests d590be07
 tool_stats_time e9b15aa8
 -->

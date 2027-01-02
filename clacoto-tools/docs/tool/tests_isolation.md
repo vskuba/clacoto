@@ -59,7 +59,10 @@ For a test that ranks by meaning, use the `fake_encoder` fixture. A real-model q
 uses `@pytest.mark.clacoto_real_encoder`. The plugin also registers `clacoto_bench` (skipped by
 default; call it back with `-m clacoto_bench` or `CLACOTO_TESTS_BENCH=1`) and sets `tmp_path`
 retention to one session, failed tests only. Each worker reports peak RSS and top retained-growth
-tests as a `tests.memory` event.
+tests as a `tests.memory` event. A daemon thread per worker also samples the test process tree
+every 0.5 s while a test runs, and the run's `tests.run` event carries `heavy`: the tests over
+the `tests.slow_seconds` or `tests.memory_mib` settings with their peak memory above the
+process's level at the test's start.
 
 ## 4. Known problems
 
@@ -80,9 +83,9 @@ tests as a `tests.memory` event.
   the isolation itself still works.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f1d12bdd
+page          33e7c88c
 tests_install_guard e464fd86  unverified
-tests_isolation 40661edf
+tests_isolation 5f9759ca
 tests_isolation_adopt f09ec84d
 tests_live_home_guard 427ee4cf
 tests_model_guard ef87e0e1
