@@ -19,7 +19,7 @@ def test_job_stats_carries_the_whole_card_and_last_run(tmp_path):
     assert row == {
         'owner': 'alice', 'name': 'nightly', 'title': 'Nightly', 'description': '',
         'declared_schedule': 'every 5 min', 'own_schedule': '', 'schedule': 'every 5 min',
-        'timeout': 30, 'next_due': 100.0, 'running': True, 'last_start': 10.0,
+        'timeout': 30, 'command': ['/bin/true'], 'next_due': 100.0, 'running': True, 'last_start': 10.0,
         'last_status': 'failed', 'last_seconds': 2.5, 'last_summary': 'boom',
         'failing': True, 'declared': False, 'runs': [run],
     }

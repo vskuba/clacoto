@@ -7,7 +7,7 @@ Documentation: token_api
 The map is keyed by `owner/name`; every value carries the job definition facts, the declared
 schedule, the person's own schedule ('' when unset), the effective schedule, the next due
 time, whether a run is in flight, the last run's start/status/seconds/summary, the failure
-flag, `declared`, `description`, `timeout` and `runs`, the same rows the job store keeps
+flag, `declared`, `description`, `timeout`, `command` and `runs`, the same rows the job store keeps
 (start, seconds, status, summary). An unreadable store answers an empty map, never a failure
 of the whole statistics model.
 """
@@ -30,7 +30,7 @@ def job_stats_collect(path='', running=None) -> dict:
 
     Returns:
         `{owner/name: {owner, name, title, description, declared_schedule, own_schedule,
-        schedule, timeout, next_due, running, last_start, last_status, last_seconds,
+        schedule, timeout, command, next_due, running, last_start, last_status, last_seconds,
         last_summary, failing, declared, runs}}`; unreadable is `{}`.
     """
     records = job_store_records(path)
@@ -51,6 +51,7 @@ def job_stats_collect(path='', running=None) -> dict:
                 'declared_schedule': declared, 'own_schedule': own,
                 'schedule': job_scheduler_effective(job, path, own_schedule=own),
                 'timeout': job.get('timeout'),
+                'command': list(job.get('command') or []),
                 'next_due': job.get('next_due'),
                 'running': _job_stats_running(running, job, owner, name),
                 'last_start': job.get('last_start'),
